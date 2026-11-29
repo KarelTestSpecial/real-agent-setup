@@ -92,7 +92,7 @@ function scanFile(file) {
     let badge = '🟢 OK';
     const reasons = [];
 
-    // Backlog = parked (>30d horizon): tier-age-decay does NOT apply here
+    // Backlog = parked beyond the tier horizon: tier-age-decay does NOT apply here
     // (a parked item IS old). Only tier-mismatch + dead-deadline + dupe.
     if (isBacklog) {
       const pastDl = deadlines.filter(d => d < TODAY).sort((a,b)=>a-b)[0];
@@ -134,10 +134,13 @@ function scanFile(file) {
       }
     }
 
-    // misplaced: Sprint/Strategic >30d in todo → backlog-candidate
-    if (base === 'todo.md' && age != null && age > 30 && tier !== 'Eternal') {
+    // misplaced: in todo older than its own tier window → backlog candidate
+    // (horizon = WINDOW[tier], not a flat 30; a red deadline still weighs heavier)
+    const horizon = WINDOW[tier];
+    if (base === 'todo.md' && age != null && tier !== 'Eternal' &&
+        horizon !== Infinity && age > horizon && badge !== '🔴 OVERDUE-HARD') {
       badge = '🟣 MISPLACED';
-      reasons.push(`${tier} ${age}d old → backlog candidate`);
+      reasons.push(`${tier} ${age}d > horizon ${horizon}d → backlog candidate`);
     }
 
     // fire without deadline, old → fire-inflation candidate

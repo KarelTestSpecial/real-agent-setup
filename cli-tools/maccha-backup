@@ -87,7 +87,10 @@ if [ -f "$H/real-agent-setup/.publish-pii-words" ]; then EXTRA+=( real-agent-set
 echo "🔐 Extra config included: ${EXTRA[*]:-none}"
 tar -C "$H" -czf - \
   --exclude='node_modules' --exclude='*/node_modules' \
-  --exclude='.vite' \
+  --exclude='.vite' --exclude='*/.vite' \
+  --exclude='.git' --exclude='*/.git' \
+  --exclude='_tmp_*' --exclude='*/_tmp_*' \
+  --exclude='*.mp4' --exclude='*.mov' --exclude='*.mkv' --exclude='*.avi' \
   INFO PLAN BRAIN c bin ${EXTRA[@]+"${EXTRA[@]}"} \
 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass file:"$KEY_FILE" -out "$TMP"
 
