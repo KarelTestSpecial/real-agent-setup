@@ -33,3 +33,4 @@ Two things follow from that:
 | :--- | :--- |
 | `step-by-step` | Patient, one-step-at-a-time guidance: exactly one step per message, always restarting at step 1, and the user keeps the reins on anything that changes. |
 | `tms-review` | HITL walkthrough of every problematic TMS line, one at a time: the `tms-review-queue` tool prints the queue, the user decides per line (extend / split / de-tier / park / close / drop the flame / delete), the agent applies. Never automatic. |
+| `phone-conversation-mode` | Answer question mails as Gmail drafts while the user is in a face-to-face conversation: a shell heartbeat (0 tokens when idle) posts one prompt per real question, a model guard keeps the session on a free model, and nothing is ever sent. Ships with generic scripts in `scripts/`. |

@@ -1,0 +1,8 @@
+{
+  "_readme": "Ordered free fallback models for the model guard. The first model that is still enabled, active and costs 0 is chosen when the current session model disappears, is switched off, or becomes paid. Keep at least one provider that is different from your default layer, so a provider-wide usage limit does not take the whole list down.",
+  "fallback": [
+    "opencode/hy4-flash-free",
+    "opencode/mimo-v2.6-flash-free",
+    "openrouter/baidu/ernie-5.5-flash-preview:free"
+  ]
+}
