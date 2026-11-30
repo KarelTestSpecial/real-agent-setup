@@ -11,6 +11,9 @@ HOME = os.path.expanduser("~")
 BRAIN = os.path.join(HOME, "BRAIN")
 TMS_DIR = os.path.join(BRAIN, "tms")
 LESSONS_DIR = os.path.join(BRAIN, "learned-lessons")
+# Canonical tier vocabulary for lesson frontmatter (TMS horizon). Curated
+# lessons are permanent → Eternal. The hook rejects any other value.
+CANONICAL_TIERS = ("Ephemeral", "Sprint", "Strategic", "Eternal")
 WORKSPACE_DIR = os.path.join(HOME, "workspace")
 GUARDRAILS_FILE = os.path.join(BRAIN, "policies", "guardrails.md")
 ARCHIVE_DIR = os.path.join(BRAIN, "archive")
@@ -261,6 +264,16 @@ def check_learned_lessons_integrity():
             for key in ("tier:", "category:", "domain:"):
                 if key not in fm:
                     issues.append(f"Frontmatter missing '{key}' in: {path}")
+            # tier must come from the canonical TMS vocabulary; curated lessons
+            # are permanent → Eternal. Prevents silent schema drift (tier: 2,
+            # tier: local, tier: technical, ...).
+            tier_match = re.search(r"(?m)^tier:\s*(.+?)\s*$", fm)
+            tier_value = tier_match.group(1) if tier_match else ""
+            if tier_value not in CANONICAL_TIERS:
+                issues.append(
+                    f"Non-canonical tier '{tier_value}' in {path} "
+                    f"(hoort: {', '.join(CANONICAL_TIERS)})"
+                )
 
     if issues:
         for issue in issues:
