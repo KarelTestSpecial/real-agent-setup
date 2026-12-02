@@ -14,6 +14,20 @@ REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 HOME_DIR="${HOME:-/home/$(whoami)}"
 DRY_RUN=false
 CHECK_ONLY=false
+# In --check-only the copy target and gate scope are a temp staging dir, so the
+# dry run sees exactly what the real run would ship. In a real publish both are
+# the repo itself (unchanged behaviour).
+DEST_ROOT="$REPO_DIR"
+GATE_ROOT="$REPO_DIR"
+STAGE_DIR=""
+SYNC_DIRS=("cli-tools" "infrastructure" "brain" "skills")
+
+cleanup_stage() {
+    if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
+        rm -rf "$STAGE_DIR"
+    fi
+}
+trap cleanup_stage EXIT
 
 # Explicit publish curation (tracked, unlike the two local gate configs).
 # Fail-closed: an absent allowlist aborts the copy phase instead of shipping
@@ -45,7 +59,7 @@ if $DRY_RUN; then
     echo -e "${YELLOW}${BOLD}>>> DRY RUN — No files will actually be copied <<<${RESET}"
 fi
 if $CHECK_ONLY; then
-    echo -e "${YELLOW}${BOLD}>>> CHECK-ONLY — gates run, nothing is copied or committed <<<${RESET}"
+    echo -e "${YELLOW}${BOLD}>>> CHECK-ONLY — gates run on a staged copy; the repo is untouched <<<${RESET}"
 fi
 
 echo -e "${CYAN}${BOLD}======================================================${RESET}"
@@ -85,7 +99,7 @@ publish_skip() {
 # Alleen bestanden, geen mappen (flat copy voor bin/)
 copy_dir_flat() {
     local src="$1" dst_repo="$2"
-    local dst="$REPO_DIR/$dst_repo"
+    local dst="$DEST_ROOT/$dst_repo"
     if [ ! -d "$src" ]; then
         echo -e "  ${YELLOW}⚠️  Source not found: $src (skipped)${RESET}"
         return
@@ -113,7 +127,7 @@ copy_dir_flat() {
 # === Helper: kopieer directory recursief ===
 copy_dir_recursive() {
     local src="$1" dst_repo="$2"
-    local dst="$REPO_DIR/$dst_repo"
+    local dst="$DEST_ROOT/$dst_repo"
     if [ ! -d "$src" ]; then
         echo -e "  ${YELLOW}⚠️  Source not found: $src (skipped)${RESET}"
         return
@@ -162,7 +176,22 @@ copy_dir_recursive() {
     fi
 }
 
-if ! $CHECK_ONLY; then
+# === Check-only staging ===
+# Copy the current repo scope into a temp dir, then let the normal copy phase
+# overlay the pending local changes there. Gates below scan GATE_ROOT, so a dry
+# run sees the *would-be* published content instead of the stale repo state.
+if $CHECK_ONLY; then
+    STAGE_DIR="$(mktemp -d)"
+    for d in "${SYNC_DIRS[@]}"; do
+        if [ -d "$REPO_DIR/$d" ]; then
+            cp -a "$REPO_DIR/$d" "$STAGE_DIR/$d"
+        fi
+    done
+    DEST_ROOT="$STAGE_DIR"
+    GATE_ROOT="$STAGE_DIR"
+fi
+
+if ! $CHECK_ONLY || [ -n "$STAGE_DIR" ]; then
 if [ ! -f "$ALLOWLIST" ]; then
     echo -e "\n${RED}${BOLD}✗ .publish-allowlist is missing — refusing to publish without curation.${RESET}"
     echo -e "  Restore it from git (${BOLD}git checkout -- .publish-allowlist${RESET}) so local"
@@ -222,7 +251,9 @@ fi
 # "skills" joins the scope so the language and PII gates cover it. Nothing is ever
 # copied into it: the skills are hand-maintained in-repo like the system-brain
 # templates (see skills/README.md).
-SYNC_DIRS=("cli-tools" "infrastructure" "brain" "skills")
+# Sanitization and gates operate on GATE_ROOT (= staged copy in --check-only,
+# the real repo in a publish). SYNC_DIRS is declared at the top so staging can
+# use it too.
 SANITIZE_RULES="$REPO_DIR/.publish-sanitize.sed"   # local-only (gitignored): holds personal tokens
 PII_WORDS="$REPO_DIR/.publish-pii-words"           # local-only (gitignored): one identifier per line
 
@@ -234,8 +265,8 @@ echo ""
 echo -e "${CYAN}${BOLD}🧼 PII Sanitization Pass${RESET}"
 if [ -f "$SANITIZE_RULES" ]; then
     for d in "${SYNC_DIRS[@]}"; do
-        [ -d "$REPO_DIR/$d" ] || continue
-        find "$REPO_DIR/$d" -type f \( -name "*.sh" -o -name "*.py" -o -name "*.js" -o -name "*.mjs" -o -name "*.txt" -o -name "*.md" -o -name "*.json" -o -name "*.yaml" -o -name "*.yml" -o ! -name "*.*" \) -print0 \
+        [ -d "$GATE_ROOT/$d" ] || continue
+        find "$GATE_ROOT/$d" -type f \( -name "*.sh" -o -name "*.py" -o -name "*.js" -o -name "*.mjs" -o -name "*.txt" -o -name "*.md" -o -name "*.json" -o -name "*.yaml" -o -name "*.yml" -o ! -name "*.*" \) -print0 \
             | xargs -0 -r sed -i -f "$SANITIZE_RULES"
     done
     echo -e "  ${GREEN}✓${RESET} Applied rules from .publish-sanitize.sed"
@@ -246,8 +277,8 @@ fi
 # Strip personal, non-generic blocks marked LOCAL-ONLY in the source scripts.
 # Wrap such a block locally with:  # >>> LOCAL-ONLY  ...  # <<< LOCAL-ONLY
 for d in "${SYNC_DIRS[@]}"; do
-    [ -d "$REPO_DIR/$d" ] || continue
-    find "$REPO_DIR/$d" -type f \( -name "*.sh" -o -name "*.py" -o -name "*.js" -o -name "*.mjs" -o -name "*.txt" -o -name "*.md" -o -name "*.json" -o -name "*.yaml" -o -name "*.yml" -o ! -name "*.*" \) -print0 \
+    [ -d "$GATE_ROOT/$d" ] || continue
+    find "$GATE_ROOT/$d" -type f \( -name "*.sh" -o -name "*.py" -o -name "*.js" -o -name "*.mjs" -o -name "*.txt" -o -name "*.md" -o -name "*.json" -o -name "*.yaml" -o -name "*.yml" -o ! -name "*.*" \) -print0 \
         | xargs -0 -r sed -i '/# >>> LOCAL-ONLY/,/# <<< LOCAL-ONLY/d'
 done
 echo -e "  ${GREEN}✓${RESET} Stripped any LOCAL-ONLY blocks."
@@ -264,9 +295,15 @@ echo -e "  ${GREEN}✓${RESET} Stripped any LOCAL-ONLY blocks."
 echo ""
 echo -e "${CYAN}${BOLD}🚨 Hard PII Gate${RESET}"
 GATE_DIRS=()
-for d in "${SYNC_DIRS[@]}"; do [ -d "$REPO_DIR/$d" ] && GATE_DIRS+=("$REPO_DIR/$d"); done
-cd "$REPO_DIR"
-mapfile -t GATE_FILES < <(git ls-files --cached --others --exclude-standard)
+for d in "${SYNC_DIRS[@]}"; do [ -d "$GATE_ROOT/$d" ] && GATE_DIRS+=("$GATE_ROOT/$d"); done
+cd "$GATE_ROOT"
+if [ -n "$STAGE_DIR" ]; then
+    # No .git in the staging dir: enumerate files with find (relative paths,
+    # matching the git ls-files output below).
+    mapfile -t GATE_FILES < <(find . -type f -not -path './.git/*' -printf '%P\n')
+else
+    mapfile -t GATE_FILES < <(git ls-files --cached --others --exclude-standard)
+fi
 LEAK=0
 if [ "${#GATE_FILES[@]}" -eq 0 ]; then
     echo -e "  ${YELLOW}⚠️  No files to scan — skipping PII scan.${RESET}"
@@ -321,7 +358,9 @@ echo -e "  ${GREEN}✓${RESET} No Dutch marker words in synced content."
 # === Check-only mode: stop here ===
 if $CHECK_ONLY; then
     echo ""
-    echo -e "${GREEN}${BOLD}✅ CHECK-ONLY COMPLETED — all gates passed, nothing copied or committed.${RESET}"
+    echo -e "${GREEN}${BOLD}✅ CHECK-ONLY COMPLETED — all gates passed on the staged copy; repo untouched.${RESET}"
+    cleanup_stage
+    STAGE_DIR=""
     exit 0
 fi
 
