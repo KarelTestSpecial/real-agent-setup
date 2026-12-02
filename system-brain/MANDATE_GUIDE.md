@@ -60,7 +60,7 @@ chance to drift. Three design rules follow:
 
 - **Name the outcome, not the store.** A codeword meaning *"save it"* or *"remember it"* points an agent at a memory layer — exactly what this rule forbids. One meaning *"this must persist"* forces it to ask *where* the fact belongs.
 - **Self-contained, never "as above".** State the criterion in full where the codeword is defined. An agent may load one heading with its paragraph and nothing else, so *"apply the test above"* breaks the moment the block moves.
-- **Never park the procedure in a per-agent slash command.** Those live under a different path and in a different format in every harness (OpenCode `~/.config/opencode/command/`, Claude Code `~/.claude/commands/`, Gemini CLI TOML). One codeword would need one copy per harness — the duplication this rule exists to prevent. The mandate file is the only layer every agent reads.
+- **Never park the procedure in a per-agent slash command.** Those live under a different path and in a different format in every harness (OpenCode `~/.config/opencode/commands/`, Claude Code `~/.claude/commands/`, Gemini CLI TOML). One codeword would need one copy per harness — the duplication this rule exists to prevent. The mandate file is the only layer every agent reads.
 
 ---
 

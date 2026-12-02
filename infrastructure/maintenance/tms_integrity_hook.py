@@ -430,9 +430,29 @@ def check_forbidden_terms_in_active_tms(rule):
     return True
 
 
+def check_context_injection_actief(rule):
+    """Rule type 'context-injection-actief': a runtime enforcer lives in an
+    OpenCode plugin. The hook cannot inspect assistant text, so it verifies that
+    the plugin exists and registers both hooks it needs. Domain knowledge stays
+    in the guardrails register — only the generic file check lives here."""
+    plugin = os.path.expanduser(rule.get("bron", ""))
+    if not plugin or not os.path.exists(plugin):
+        print(f"❌ Guardrail '{rule['naam']}': plugin {plugin or '(no source)'} not found.")
+        return False
+    with open(plugin, "r") as f:
+        content = f.read()
+    missing = [h for h in ('session.hook("context"', 'tool.hook("execute.after"') if h not in content]
+    if missing:
+        print(f"❌ Guardrail '{rule['naam']}': plugin missing hook(s): {', '.join(missing)}")
+        return False
+    print(f"✅ Guardrail '{rule['naam']}': plugin present with context + execute.after hooks.")
+    return True
+
+
 RULE_TYPES = {
     "verboden-termen-in-actieve-tms": check_forbidden_terms_in_active_tms,
     "forbidden-terms-in-active-tms": check_forbidden_terms_in_active_tms,
+    "context-injection-actief": check_context_injection_actief,
 }
 
 

@@ -7,6 +7,10 @@
  *   node ~/bin/maccha/pii-check.mjs --staged --cached   # alias
  *   node ~/bin/maccha/pii-check.mjs <path> [<path> ...] # loose files/dirs
  *   node ~/bin/maccha/pii-check.mjs --staged --warn-as-ok
+ *   node ~/bin/maccha/pii-check.mjs --brain BRAIN/      # capsule gate: skips the
+ *                                                       # private/runtime dirs
+ *                                                       # (archive, memanto, tms)
+ *                                                       # that publish.sh never ships
  *
  * Exit 0 = clean, 1 = one or more BLOCK hits (do not push), 2 = usage error.
  *
@@ -34,6 +38,10 @@ import { execFileSync } from 'node:child_process';
 const argv = process.argv.slice(2);
 const STAGED = argv.includes('--staged') || argv.includes('--cached');
 const WARN_AS_OK = argv.includes('--warn-as-ok');
+// --brain: scan the BRAIN capsule. Skips the private archive/ (not published) and
+// regenerable runtime dirs, so the PII signal stays usable instead of drowning in
+// .venv site-packages and archived raw history.
+const BRAIN = argv.includes('--brain');
 const paths = argv.filter((a) => !a.startsWith('--'));
 
 /** Gitignore-like: small projects have none, so globs with a * star are supported. */
@@ -103,6 +111,15 @@ const ALLOW_CONTEXT = new Set([
 ]);
 
 const ignore = new Set();
+// Regenerable / VCS dirs never belong to a source scan — always skipped so the
+// signal is not swamped by site-packages SBOMs, test fixtures or .git internals.
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', '__pycache__']);
+if (BRAIN) {
+  // Private / runtime dirs that publish.sh never ships: the capsule gate only
+  // needs to cover what can actually reach the public repo (learned-lessons,
+  // skills, system-info, root .md).
+  for (const d of ['archive', 'memanto', 'tms']) SKIP_DIRS.add(d);
+}
 async function loadIgnore(root) {
   try {
     const t = await fs.readFile(path.join(root, '.piiignore'), 'utf8');
@@ -129,6 +146,7 @@ async function walk(root, rel, acc) {
     return acc;
   }
   if (st.isDirectory()) {
+    if (SKIP_DIRS.has(rel.split('/').pop())) return acc;
     for (const e of await fs.readdir(abs)) await walk(root, rel ? `${rel}/${e}` : e, acc);
     return acc;
   }
