@@ -22,6 +22,13 @@ USAGE
         [--in-reply-to '<message-id>'] [--reply] \
         [--from you@example.com] [--folder '[Gmail]/Concepten']
 
+    REPLY (recommended): let the tool derive recipient + threading from the
+    original, so a reply never goes to the automated From-sender and always
+    threads. `--to`/`--subject` become optional and are read from the original
+    (Reply-To, fallback From):
+    compose-mail --account gmail-test --reply-to 3830 \
+        --reply-folder "[Gmail]/All Mail" --body-file /path/body.txt
+
     Body: paragraphs separated by blank lines; single newlines inside a paragraph
     become <br> (handy for signatures). Pass either --body-file or --body.
     Inline ``**bold**`` is rendered as <strong>. Everything else is escaped, so
@@ -109,9 +116,9 @@ def build_html(body: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build an HTML+QP e-mail and save it as a himalaya draft.")
     ap.add_argument("--account", required=True, help="himalaya account (e.g. gmail-personal)")
-    ap.add_argument("--to", required=True)
+    ap.add_argument("--to", help="recipient address (required unless --reply-to is given)")
     ap.add_argument("--cc", action="append", default=[], help="Cc recipient (repeatable)")
-    ap.add_argument("--subject", required=True)
+    ap.add_argument("--subject", help="subject (required unless --reply-to is given)")
     ap.add_argument("--from", dest="from_addr", help="From address (default: derived from --account)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--body")
@@ -120,6 +127,19 @@ def main() -> None:
     ap.add_argument("--in-reply-to", help="Message-ID of the mail being replied to (enables threading)")
     ap.add_argument("--references", help="References header (default: same as --in-reply-to)")
     ap.add_argument("--reply", action="store_true", help='prepend "Re: " to the subject if absent')
+    ap.add_argument(
+        "--reply-to",
+        dest="reply_to_id",
+        help="Message ID (in --account) of the mail being replied to. Fetches the original's "
+        "Reply-To (fallback From), Message-ID, References and Subject and fills To / In-Reply-To / "
+        "References / subject automatically — so a reply always goes to the real reply address "
+        "(NOT the automated From sender) and threads correctly. Overrides --to/--subject if given.",
+    )
+    ap.add_argument(
+        "--reply-folder",
+        default="[Gmail]/All Mail",
+        help="folder holding the original message for --reply-to (default: [Gmail]/All Mail)",
+    )
     ap.add_argument("--folder", default="[Gmail]/Concepten")
     ap.add_argument("--print-eml", action="store_true", help="write the .eml to stdout instead of saving")
     args = ap.parse_args()
@@ -128,20 +148,67 @@ def main() -> None:
     if not from_addr:
         sys.exit(f"ERROR: no --from given and account '{args.account}' is not in the known map.")
 
-    body = Path(args.body_file).read_text(encoding="utf-8") if args.body_file else args.body
+    # --reply-to: derive recipient + threading from the original message.
+    in_reply_to = args.in_reply_to
+    references = args.references
+    to_addr = args.to
     subject = args.subject
+    if args.reply_to_id:
+        him = find_himalaya()
+        hdr = subprocess.run(
+            [him, "message", "read", "-a", args.account, "--folder", args.reply_folder,
+             "-H", "Reply-To", "-H", "From", "-H", "Message-ID", "-H", "References", "-H", "Subject",
+             args.reply_to_id],
+            capture_output=True,
+        )
+        if hdr.returncode != 0:
+            sys.exit(f"ERROR: could not read original message {args.reply_to_id}:\n"
+                     + (hdr.stdout + hdr.stderr).decode("utf-8", "replace").strip())
+        fields = {}
+        for line in hdr.stdout.decode("utf-8", "replace").splitlines():
+            if ":" in line:
+                k, _, v = line.partition(":")
+                k = k.strip().lower()
+                if k in ("reply-to", "from", "message-id", "references", "subject") and k not in fields:
+                    fields[k] = v.strip()
+        # Recipient: ALWAYS Reply-To if present, else From. Never the raw From when a Reply-To exists.
+        to_addr = fields.get("reply-to") or fields.get("from")
+        if not to_addr:
+            sys.exit(f"ERROR: original {args.reply_to_id} has neither Reply-To nor From.")
+        orig_msgid = fields.get("message-id")
+        if orig_msgid:
+            in_reply_to = orig_msgid
+            prev_refs = fields.get("references", "")
+            refs = (prev_refs + " " + orig_msgid).strip() if prev_refs else orig_msgid
+            references = references or refs
+        if not subject:
+            s = fields.get("subject", "")
+            subject = s if s.lower().startswith("re:") else "Re: " + s
+        print(f"[compose-mail] reply to {args.reply_to_id}: To={to_addr} "
+              f"In-Reply-To={in_reply_to} (from {'Reply-To' if fields.get('reply-to') else 'From'})")
+    elif args.in_reply_to:
+        print("[compose-mail] TIP: reply goes to --to. Use --reply-to <id> so the recipient comes "
+              "from Reply-To (not the automated From sender of a ticket email).",
+              file=sys.stderr)
+
+    if not to_addr:
+        sys.exit("ERROR: no --to given and no --reply-to to derive it from.")
+    if not subject:
+        sys.exit("ERROR: no --subject given and no --reply-to to derive it from.")
+
+    body = Path(args.body_file).read_text(encoding="utf-8") if args.body_file else args.body
     if args.reply and not subject.lower().startswith("re:"):
         subject = "Re: " + subject
 
     msg = EmailMessage()
     msg["From"] = from_addr
-    msg["To"] = args.to
+    msg["To"] = to_addr
     if args.cc:
         msg["Cc"] = ", ".join(args.cc)
     msg["Subject"] = subject
-    if args.in_reply_to:
-        msg["In-Reply-To"] = args.in_reply_to
-        msg["References"] = args.references or args.in_reply_to
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = references or in_reply_to
 
     msg.set_content(body, subtype="plain", charset="utf-8")      # QP fallback, no truncation
     msg.add_alternative(build_html(body), subtype="html", charset="utf-8")  # wide reflow in Gmail

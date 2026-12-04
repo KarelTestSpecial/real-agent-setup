@@ -16,12 +16,15 @@
  *   🟠 OVERDUE-TIER   created > tier-window
  *   🟡 NEAR           >70% window, or deadline ≤14d
  *   🟣 MISPLACED      tier does not belong in this file
- *                     (todo: Eternal >90d? / backlog: Ephemeral|Sprint)
+ *                     (todo: tier ouder dan horizon / backlog: Ephemeral|Sprint),
+ *                     OR malformed date (bare date as last title token / >1
+ *                     parenthesized date before the link) — never silently OK
  *   🔵 FIRE           lone 🔥 without deadline AND older than 21d (🔥-inflation)
  *   ⚪ DUP-TITLE       same **Title** on multiple open lines
  *   🟢 OK             no problem
  *
  * Flags: --json · --today=DD/MM/YYYY (test) · --no-backlog (backlog included by default)
+ *        --file=PATH (scan a single file instead of the TMS trio — for tests)
  */
 const fs = require('fs');
 const path = require('path');
@@ -36,6 +39,7 @@ const argv = process.argv.slice(2);
 const asJson = argv.includes('--json');
 const noBacklog = argv.includes('--no-backlog');
 const todayArg = argv.find(a => a.startsWith('--today='));
+const fileArg = argv.find(a => a.startsWith('--file='));
 let TODAY = new Date();
 if (todayArg) {
   const [d,m,y] = todayArg.split('=')[1].split('/').map(Number);
@@ -53,11 +57,57 @@ function tierOf(line) {
 }
 
 function parseLogged(line) {
-  const m = [...line.matchAll(/\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g)];
-  if (!m.length) return null;
-  const g = m[0];
+  // Prefer the TRAILING (DD/MM) that sits before the markdown link (the canonical
+  // "created/consulted" position); fall back to the FIRST parenthesized date only
+  // when there is no date before the link. Fixes the silent-pass bug where a note
+  // date (e.g. "(25/11)") was read as the creation date.
+  const re = /\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g;
+  const matches = [...line.matchAll(re)];
+  if (!matches.length) return null;
+  const linkIdx = line.indexOf('](');
+  const beforeLink = linkIdx === -1 ? matches : matches.filter(m => m.index < linkIdx);
+  const g = beforeLink.length ? beforeLink[beforeLink.length - 1] : matches[0];
   const d = new Date(g[3] ? +g[3] : NOW_YEAR, +g[2]-1, +g[1]);
   return isNaN(d) ? null : d;
+}
+
+// A malformed date = the trailing (DD/MM) cannot be trusted:
+//   (a) a BARE date as the LAST token of the bold **title** (not inside parentheses)
+//       — the creation date was written in the title instead of trailing position.
+//       (Event/context dates in titles — "za 05/12/2026", "op 3/12", "(wacht sinds
+//       25/06)", "±15/01/2027" — are NOT flagged: they are not the last bare token.)
+//   (b) more than one parenthesized (DD/MM) BEFORE the link → ambiguous creation date.
+// Such a line must be flagged (never silently OK), whatever its computed age.
+function malformedDateReason(line) {
+  const reasons = [];
+  const tm = line.match(/\*\*(.+?)\*\*/);
+  if (tm) {
+    const title = tm[1];
+    const dateRe = /(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/g;
+    let m, last = null;
+    while ((m = dateRe.exec(title))) last = m;
+    if (last) {
+      const after = title.slice(last.index + last[0].length);
+      const before = title.slice(0, last.index);
+      const inParens = before.lastIndexOf('(') > before.lastIndexOf(')');
+      if (!inParens && /^[\s:–—-]*$/.test(after)) {
+        // A title date that lies AFTER the trailing creation date is a future
+        // event/deadline (legitimate context), not a misplaced creation date.
+        const trailing = parseLogged(line);
+        const titleDate = new Date(last[3] ? +last[3] : NOW_YEAR, +last[2]-1, +last[1]);
+        if (!trailing || titleDate <= trailing) {
+          reasons.push('bare date as last title token — belongs in trailing (DD/MM)');
+        }
+      }
+    }
+  }
+  const linkIdx = line.indexOf('](');
+  const head = linkIdx === -1 ? line : line.slice(0, linkIdx);
+  const parenDates = [...head.matchAll(/\(\d{1,2}\/\d{1,2}(?:\/\d{4})?\)/g)];
+  if (parenDates.length > 1) {
+    reasons.push(`${parenDates.length} parenthesized datums vóór de link — precies één (DD/MM) in trailing positie`);
+  }
+  return reasons.length ? reasons : null;
 }
 
 function parseDeadlines(line) {
@@ -88,6 +138,7 @@ function scanFile(file) {
     const age = logged ? ageDays(logged) : null;
     const deadlines = parseDeadlines(line);
     const hasFire = line.includes('🔥');
+    const malformed = malformedDateReason(line);
 
     let badge = '🟢 OK';
     const reasons = [];
@@ -109,7 +160,15 @@ function scanFile(file) {
         badge = '🔵 FIRE';
         reasons.push('🔥 in backlog (fire belongs in todo, not with parked items)');
       }
-      rows.push({ file: base, line: i+1, tier, title, badge, age, hasFire, reasons, deadlines: deadlines.length });
+      // malformed-date guard: a date in the title or >1 parenthesized date means the
+    // trailing (DD/MM) is untrustworthy → never let such a line pass as OK. A real
+    // passed deadline (🔴) stays the headline; otherwise the line becomes 🟣 MISPLACED.
+    if (malformed) {
+      reasons.unshift(...malformed.map(r => `malformed date: ${r}`));
+      if (badge !== '🔴 OVERDUE-HARD') badge = '🟣 MISPLACED';
+    }
+
+    rows.push({ file: base, line: i+1, tier, title, badge, age, hasFire, reasons, deadlines: deadlines.length });
       return;
     }
 
@@ -149,6 +208,14 @@ function scanFile(file) {
       reasons.push(`🔥 without deadline, ${age}d old`);
     }
 
+    // malformed-date guard: a date in the title or >1 parenthesized date means the
+    // trailing (DD/MM) is untrustworthy → never let such a line pass as OK. A real
+    // passed deadline (🔴) stays the headline; otherwise the line becomes 🟣 MISPLACED.
+    if (malformed) {
+      reasons.unshift(...malformed.map(r => `malformed date: ${r}`));
+      if (badge !== '🔴 OVERDUE-HARD') badge = '🟣 MISPLACED';
+    }
+
     rows.push({ file: base, line: i+1, tier, title, badge, age, hasFire, reasons, deadlines: deadlines.length });
   });
   return rows;
@@ -171,8 +238,10 @@ function markDups(all) {
   }
 }
 
-const files = [path.join(TMS_DIR,'todo.md'), path.join(TMS_DIR,'in-progress.md')];
-if (!noBacklog) files.push(path.join(TMS_DIR,'backlog.md'));
+const files = fileArg
+  ? [fileArg.slice('--file='.length)]
+  : [path.join(TMS_DIR,'todo.md'), path.join(TMS_DIR,'in-progress.md')];
+if (!fileArg && !noBacklog) files.push(path.join(TMS_DIR,'backlog.md'));
 
 let all = [];
 for (const f of files) all = all.concat(scanFile(f));
