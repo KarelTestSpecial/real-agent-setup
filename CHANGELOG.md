@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-12
+### Added
+- **`phone-conversation-mode` skill — generic phone-to-mail-to-drafts mode.** Hand-maintained derivative with a shell heartbeat (0 tokens when idle), acknowledgement only after a durable side-effect, a layered model-guard carousel, and the mail body treated as data. All personal values live in `config.env`; the scripts need no edits to reuse it.
+- **`compose-mail --reply-to <id>`** — a reply now goes to the message's `Reply-To` address (falling back to `From`) instead of blindly using the automatic From sender, so a reply reaches the ticket it answers. All user-facing strings are English-only, and `--to " "` is documented for creating a draft with an intentionally empty To field.
+- **`tms-expiry-review.js` year-rollover for yearless dates.** A yearless deadline more than 180 days in the past, written in Oct–Dec, now reads as next January rather than a year-old miss (with an Oct–Dec gate so a genuinely missed deadline cannot roll forward every autumn); a logged date in the future reads as the previous year. A `*` marks a shifted year in the printed label, a footer warns about deadlines written without a year, and the JSON deadlines are now `{date, yearShifted, hasYear}` objects.
+
+### Changed
+- **`publish.sh --check-only` gates the staged copy, not the stale repo state.** The dry run now copies the sync scope to a temp staging dir, overlays the pending local changes there, and runs the sanitization and both hard gates on exactly what a real publish would ship; the real repo stays untouched.
+- **PII and guardrail syncs.** `pii-check.mjs` gained the published-scope handling, `tms_integrity_hook.py` (both shipped copies) enforces the canonical tier vocabulary and the absence-claim guardrail checks, and `maccha-backup` plus path fixes in the mandate guide came along. Dutch comments in `tms-review-queue.js` were translated to English, as were the comments and footer strings of the `tms-expiry-review.js` year-rollover update, so the hard language gate passes on the published copy.
+
+### Fixed
+- **Approaching deadlines were never reported by `tms-expiry-review.js`.** The NEAR filter compared a future deadline's age (negative) against `a >= 0`, so a deadline within 14 days ahead always fell outside the window; it now computes days-until directly.
+
 ## [1.8.1] - 2026-11-27
 ### Changed
 - **Harmonised TMS/AGENTS limits: 360 chars per line and 3600 mandate tokens (360 = 3600/10).** The runtime cap kept tripping on ordinary path-prefix changes (four lines at 302–317 chars after one reorg), and the live mandate had only 51 tokens of headroom. `~/.config/maccha/tms_line_limit.json` remains the single source for the line limit (hook, `session-startup`, editor plugin); `setup.sh` now generates 360 for fresh installs, and the line form is documented as applying to `todo.md`, `in-progress.md` and `backlog.md` only — `done.md` is exempt, matching what the integrity hook actually enforces. The token budget is read from the **Context Efficiency** line of `BRAIN/AGENTS.md`, so raising it to 3600 needs no code change; the hand-curated `system-brain/` templates (AGENTS, todo, in-progress, backlog), maintenance docs and `tms-review` skill now carry the same numbers, and the `session-startup` fallback default follows the config. Both the live Dutch mandate and the public English template are at the new values.

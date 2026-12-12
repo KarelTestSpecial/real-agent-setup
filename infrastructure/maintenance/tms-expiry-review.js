@@ -10,10 +10,18 @@
  *   `deadline DD/MM[/YYYY]` = hard external date
  * Without `deadline` -> tier window only (Ephemeral 7d · Sprint 21d · Strategic 90d).
  *
+ * Missing year (8/12/2026):
+ *   A deadline without `/YYYY` that lands >180 days in the past AND while today
+ *   is in Oct–Dec is read as the NEXT year (a `deadline 5/1` written in
+ *   December means 5 January, not a 337-day-old miss). The Oct–Dec gate stops a
+ *   genuinely missed deadline from rolling forward again every autumn. Logged
+ *   dates never point to the future -> that becomes the previous year.
+ *   A `*` marks a shifted year; a footer warns about deadlines with no year.
+ *
  * Verdicts:
  *   OVERDUE-HARD  deadline < today
  *   OVERDUE-TIER  created > tier window
- *   NEAR          created > 70% of window, or deadline within 14 days
+ *   NEAR          created > 70% of window, or deadline within 14 days AHEAD
  *   OK            otherwise
  *
  * Flags: --json (machine-readable) · --today=DD/MM/YYYY (testing) · --include-backlog
@@ -26,6 +34,7 @@ const TMS_DIR = path.join(os.homedir(), 'BRAIN', 'tms');
 const MONTHS = { jan:0,feb:1,mrt:2,mar:2,apr:3,may:4,mei:4,jun:5,jul:6,aug:7,sep:8,okt:9,oct:9,nov:10,dec:11 };
 const WINDOW = { Ephemeral:7, Sprint:21, Strategic:90, Eternal:Infinity };
 const DAY = 1000*60*60*24;
+const ROLLOVER_DAYS = 180; // see header: threshold above which a yearless deadline means "next year"
 
 const argv = process.argv.slice(2);
 const asJson = argv.includes('--json');
@@ -36,6 +45,7 @@ if (todayArg) {
   const [d,m,y] = todayArg.split('=')[1].split('/').map(Number);
   TODAY = new Date(y, (m||1)-1, d||1);
 }
+const YEAR_END = TODAY.getMonth() >= 9; // Oct-Dec: the season where "5/1" means January of next year
 const NOW_YEAR = TODAY.getFullYear();
 const ageDays = d => Math.floor((TODAY - d) / DAY);
 
@@ -51,8 +61,27 @@ function parseLogged(line) {
   const m = [...line.matchAll(/\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g)];
   if (!m.length) return null;
   const g = m[0];
-  const d = new Date(g[3] ? +g[3] : NOW_YEAR, +g[2]-1, +g[1]);
-  return isNaN(d) ? null : d;
+  const { date: d } = resolveDate(+g[1], +g[2], g[3] ? +g[3] : null, { deadline: false });
+  return d === null || isNaN(d) ? null : d;
+}
+
+// Builds a date; without a year, the year is derived from the nature of the field.
+// yearShifted = the derived year differs from the "naive" reading year (year rollover).
+function resolveDate(day, month, year, { deadline }) {
+  if (year) return { date: new Date(year, month-1, day), yearShifted: false, hasYear: true };
+  const guess = new Date(NOW_YEAR, month-1, day);
+  if (isNaN(guess)) return { date: null, yearShifted: false, hasYear: false };
+  // Deadline written near year-end, long past -> January of next year.
+  // The YEAR_END gate stops a genuinely missed deadline from rolling
+  // forward again every autumn and becoming permanently invisible.
+  if (deadline && YEAR_END && ageDays(guess) > ROLLOVER_DAYS) {
+    return { date: new Date(NOW_YEAR + 1, month-1, day), yearShifted: true, hasYear: false };
+  }
+  // Created/last-reviewed: a future date cannot happen -> previous year.
+  if (!deadline && guess > TODAY) {
+    return { date: new Date(NOW_YEAR - 1, month-1, day), yearShifted: true, hasYear: false };
+  }
+  return { date: guess, yearShifted: false, hasYear: false };
 }
 
 function parseDeadlines(line) {
@@ -60,23 +89,29 @@ function parseDeadlines(line) {
   const re = /\bdeadline\s*[:\s]*(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/gi;
   let m;
   while ((m = re.exec(line))) {
-    const d = new Date(m[3] ? +m[3] : NOW_YEAR, +m[2]-1, +m[1]);
-    if (!isNaN(d)) out.push(d);
+    const { date, yearShifted, hasYear } = resolveDate(+m[1], +m[2], m[3] ? +m[3] : null, { deadline: true });
+    if (date && !isNaN(date)) out.push({ date, yearShifted, hasYear });
   }
   return out;
 }
+
+const label = (d, shifted) => `${d.getDate()}/${d.getMonth()+1}${shifted ? `/${d.getFullYear()}*` : ''}`;
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
 function verdictFor(line, tier) {
   const logged = parseLogged(line);
   const deadlines = parseDeadlines(line);
   const age = logged ? ageDays(logged) : null;
 
-  const pastDl = deadlines.filter(d => d < TODAY).sort((a,b)=>a-b)[0];
-  if (pastDl) return { verdict:'OVERDUE-HARD', reason:`deadline ${pastDl.getDate()}/${pastDl.getMonth()+1} passed (${ageDays(pastDl)}d ago)`, age, deadlines };
+  const pastDl = deadlines.filter(x => x.date < TODAY).sort((a,b)=>a.date-b.date)[0];
+  if (pastDl) return { verdict:'OVERDUE-HARD', reason:`deadline ${label(pastDl.date, pastDl.yearShifted)} passed (${ageDays(pastDl.date)}d ago)`, age, deadlines };
 
-  const soon = deadlines.filter(d => { const a = ageDays(d); return a >= 0 && a <= 14; }).sort((a,b)=>a-b)[0];
+  // Days until the deadline: a future deadline used to give ageDays < 0 and
+  // fell outside `a >= 0` — approaching deadlines were never reported.
+  const daysUntil = d => -ageDays(d);
+  const soon = deadlines.filter(x => { const u = daysUntil(x.date); return u >= 0 && u <= 14; }).sort((a,b)=>a.date-b.date)[0];
   const win = WINDOW[tier];
-  if (soon) return { verdict:'NEAR', reason:`deadline ${soon.getDate()}/${soon.getMonth()+1} in ${ageDays(soon)}d`, age, deadlines };
+  if (soon) return { verdict:'NEAR', reason:`deadline ${label(soon.date, soon.yearShifted)} in ${daysUntil(soon.date)}d`, age, deadlines };
 
   if (logged && win !== Infinity && age > win) return { verdict:'OVERDUE-TIER', reason:`logged ${age}d > ${tier} window ${win}d`, age, deadlines };
   if (logged && win !== Infinity && age > win * 0.7) return { verdict:'NEAR', reason:`logged ${age}d (window ${win}d)`, age, deadlines };
@@ -113,16 +148,27 @@ all.sort((a,b) => (rank[a.verdict]-rank[b.verdict]) || ((b.age||0)-(a.age||0)));
 const flagged = all.filter(r => r.verdict !== 'OK');
 
 if (asJson) {
-  console.log(JSON.stringify({ today: TODAY.toISOString().slice(0,10), total: all.length, flagged: flagged.length, items: flagged }, null, 2));
+  const items = flagged.map(r => ({
+    ...r,
+    deadlines: r.deadlines.map(x => ({ date: ymd(x.date), yearShifted: x.yearShifted, hasYear: x.hasYear })),
+  }));
+  console.log(JSON.stringify({ today: ymd(TODAY), total: all.length, flagged: flagged.length, items }, null, 2));
 } else if (flagged.length === 0) {
   console.log('TMS expiry-review: OK — no expired/near-expiry [Ephemeral]/[Sprint]/[Strategic] tasks in todo.md + in-progress.md.');
 } else {
-  const label = { 'OVERDUE-HARD':'🔴 OVERDUE (deadline)', 'OVERDUE-TIER':'🟠 OVER TIER', 'NEAR':'🟡 NEAR' };
+  const BADGE = { 'OVERDUE-HARD':'🔴 OVERDUE (deadline)', 'OVERDUE-TIER':'🟠 OVER TIER', 'NEAR':'🟡 NEAR' };
   console.log(`TMS expiry-review — ${flagged.length} task(s) to review (HITL: extend / remove->done / park->backlog):\n`);
   for (const r of flagged) {
-    const datum = r.age != null ? `, logged ${r.age}d ago` : '';
-    console.log(`${label[r.verdict]} · ${r.file}:${r.line} · [${r.tier}]${datum} — ${r.reason}`);
+    const loggedPart = r.age != null ? `, logged ${r.age}d ago` : '';
+    console.log(`${BADGE[r.verdict]} · ${r.file}:${r.line} · [${r.tier}]${loggedPart} — ${r.reason}`);
     console.log(`   «${r.title}»`);
+  }
+  if (flagged.some(r => r.deadlines.some(x => x.yearShifted))) {
+    console.log('\n* year rollover: the year was missing from the line and shifted across the threshold (deadline -> next year, logged date -> previous year).');
+  }
+  const noYear = flagged.filter(r => r.deadlines.some(x => !x.hasYear)).length;
+  if (noYear) {
+    console.log(`⚠️  ${noYear} deadline(s) without a year — write \`deadline DD/MM/YYYY\`: without a year the script has to guess.`);
   }
   console.log('\n→ Put each item to the user one by one; the user decides. Apply afterwards (never auto).');
 }
