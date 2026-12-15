@@ -200,7 +200,7 @@ function renderHistory(turns){
     else { const p = document.createElement('p'); p.textContent = t.text; d.appendChild(p); }
     box.appendChild(d);
   });
-  box.scrollTop = box.scrollHeight;
+  scrollToBottom();
 }
 async function loadHistory(){
   try {
@@ -215,6 +215,14 @@ loadHistory();
 
 // Show your own turn immediately: your text belongs in the history right
 // away, also while the agent is still thinking — not only after the reply.
+// Jump to the newest turn: your own prompt and the reply belong at the
+// bottom, even if you had scrolled up in the history to reread earlier turns.
+function scrollToBottom(){
+  const box = $('history');
+  box.scrollTop = box.scrollHeight;
+  requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+}
+
 function showOwnTurn(text){
   const box = $('history');
   const d = document.createElement('div');
@@ -225,7 +233,7 @@ function showOwnTurn(text){
   const p = document.createElement('p');
   p.textContent = text;
   d.appendChild(h); d.appendChild(p); box.appendChild(d);
-  box.scrollTop = box.scrollHeight;
+  scrollToBottom();
   return d;
 }
 
@@ -270,6 +278,7 @@ function finalizeStop(){
   const act = stopAction || 'edit';
   stopAction = null;
   setRecordingUI(false);
+  scrollToBottom();
   if (act === 'discard'){
     $('input').value = '';
     $('status').textContent = '🗑 Recording discarded — nothing was sent.';

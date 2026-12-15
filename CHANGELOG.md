@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Praatbox shows your own message immediately.** Sending with Stop and send or Send text used to make your words disappear from sight until the answer arrived and the history reloaded — so while the agent was thinking, you could not see what you had just said. Your turn now appears in the history right away; if sending fails, the echo is removed again and your text is restored to the input box for a retry. The maintainer's local instance got the same fix. A follow-up pass also guards the still-busy case: your text is only cleared once its echo stands in the history, and a refused send leaves it in the input with an explanation in the status line instead of dropping it silently.
 
+- **Praatbox history auto-scrolls to your latest turn.** Stopping a recording (send, edit or discard) or sending text now jumps the history to the bottom, so your own prompt — and the reply that follows — are always in view, even if you had scrolled up to reread earlier turns. The maintainer's local instance got the same jump.
+
 ### Changed
 - **Praatbox context meter sits in the header row.** The meter used to take its own line under the title; it now sits between the title and the theme toggle at the top right, with the other passive status, keeping the footer free for recording, thinking and sending. The maintainer's local instance got the same move.
 
