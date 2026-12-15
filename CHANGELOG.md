@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file.
 
 - **Praatbox history auto-scrolls to your latest turn.** Stopping a recording (send, edit or discard) or sending text now jumps the history to the bottom, so your own prompt — and the reply that follows — are always in view, even if you had scrolled up to reread earlier turns. The maintainer's local instance got the same jump, plus a sticky bottom while its thinking panel grows: the history pane now yields space correctly when the footer grows, so the newest rows stay in view instead of sliding underneath it.
 
-- **Praatbox can be interrupted.** A running turn now has an Interrupt button (Escape works too) that really stops the agent run on the server instead of making you wait it out; your text comes back in the input box so you can adjust and resend. The maintainer's local instance got the same button.
+- **Praatbox can be interrupted.** A running turn now has an Interrupt button (Escape works too) that really stops the agent run on the server instead of making you wait it out; your text comes back in the input box so you can adjust and resend. The maintainer's local instance got the same button. The button lives stably with the other controls (right-aligned, disabled while idle) instead of moving around inside the thinking panel.
 
 ### Changed
 - **Praatbox context meter sits in the header row.** The meter used to take its own line under the title; it now sits between the title and the theme toggle at the top right, with the other passive status, keeping the footer free for recording, thinking and sending. The maintainer's local instance got the same move.
