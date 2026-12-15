@@ -230,6 +230,7 @@ async function send(text){
   if (!text) return false;
   $('status').textContent = '⏳ The agent is thinking…';
   const bubble = showOwnTurn(text);
+  $('input').value = '';   // the echo in the history is now the visible copy
   const cleanup = () => { bubble.remove(); $('input').value = text; };
   let d;
   try {
@@ -269,8 +270,7 @@ function finalizeStop(){
     $('input').value = '';
     $('status').textContent = '🗑 Recording discarded — nothing was sent.';
   } else if (act === 'send'){
-    const t = $('input').value;
-    $('input').value = '';
+    const t = $('input').value;   // do not clear here: send() clears only after the echo stands
     if (t.trim()) send(t);
     else $('status').textContent = 'Nothing understood. Click “Speak” and try again.';
   } else {  // edit: the text stays in the same box, ready to adjust
