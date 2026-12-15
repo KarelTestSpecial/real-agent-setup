@@ -61,6 +61,7 @@
     <button id="sendBtn">▶ Send text</button>
     <button id="clearBtn">Clear box</button>
     <button id="stopVoiceBtn">⏹ Stop voice</button>
+    <button id="interruptBtn" hidden>⏹ Interrupt</button>
     <button id="replayBtn">🔁 Replay last answer</button>
     <button id="readSelectionBtn">🔊 Read selection</button>
   </div>
@@ -244,12 +245,26 @@ async function send(text){
   const bubble = showOwnTurn(text);
   $('input').value = '';   // the echo in the history is now the visible copy
   const cleanup = () => { bubble.remove(); $('input').value = text; };
+  const ctrl = new AbortController();
+  const interruptBtn = $('interruptBtn');
+  interruptBtn.hidden = false;
+  interruptBtn.onclick = async () => {
+    try { await fetch('/api/chat/cancel', {method:'POST', keepalive:true}); } catch(e){}
+    ctrl.abort();
+  };
   let d;
   try {
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
-                                        body: JSON.stringify({text: text})});
+                                        body: JSON.stringify({text: text}), signal: ctrl.signal});
     d = await r.json();
-  } catch(e){ $('status').textContent = '⚠️ Server unreachable: ' + e; cleanup(); return false; }
+  } catch(e){
+    interruptBtn.hidden = true;
+    $('status').textContent = e.name === 'AbortError'
+      ? '⏹ Stopped — your text is back in the box.'
+      : '⚠️ Server unreachable: ' + e;
+    cleanup(); return false;
+  }
+  interruptBtn.hidden = true;
   if (!d.ok){ $('status').textContent = '⚠️ Error: ' + (d.error || 'unknown — your text is still in the box.'); cleanup(); return false; }
   lastAnswer = d.reply;
   await loadHistory();      // refreshes the history and the context meter
@@ -387,6 +402,7 @@ $('clearBtn').onclick = () => { $('input').value = ''; $('status').textContent =
 $('input').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('sendBtn').click();
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('interruptBtn').hidden) $('interruptBtn').click(); });
 setRecordingUI(false);
 </script>
 </body>

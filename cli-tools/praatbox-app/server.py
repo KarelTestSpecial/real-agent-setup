@@ -23,6 +23,8 @@ STATE_FILE = Path(os.environ.get("PRAATBOX_STATE_FILE", HERE / "session.txt"))
 # PRAATBOX_CONTEXT_LIMIT when your model differs.
 CONTEXT_LIMIT = int(os.environ.get("PRAATBOX_CONTEXT_LIMIT", "1048576"))
 LOCK = threading.RLock()
+STATE_LOCK = threading.Lock()  # guards the cancel target below, never held during a run
+STATE = {"proc": None, "cancelled": False}
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 def _initial_session() -> str:
@@ -84,14 +86,34 @@ def ask_opencode(text: str, session: str = None) -> str:
     prompt = (f"[VOICE-MODE]\n{rules}\n\nUser says: {text}"
               if rules else text)
     with LOCK:  # one session: never run turns in parallel
-        out = subprocess.run(
+        with STATE_LOCK:
+            STATE["cancelled"] = False
+        proc = subprocess.Popen(
             ["opencode", "run", "--session", session or SESSION,
              "--title", "Praatbox", prompt],
-            capture_output=True, text=True, timeout=600, cwd=str(Path.home()),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, cwd=str(Path.home()),
         )
-    reply = clean_reply(out.stdout or "")
-    if out.returncode != 0 or not reply:
-        raise RuntimeError((out.stderr or out.stdout or "empty reply")[:600])
+        with STATE_LOCK:
+            STATE["proc"] = proc
+        try:
+            out, err = proc.communicate(timeout=600)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise RuntimeError("timed out after 600 seconds")
+        finally:
+            with STATE_LOCK:
+                if STATE.get("proc") is proc:
+                    STATE["proc"] = None
+    with STATE_LOCK:
+        cancelled = bool(STATE.get("cancelled"))
+        STATE["cancelled"] = False
+    if cancelled:
+        raise RuntimeError("Interrupted by you.")
+    reply = clean_reply(out or "")
+    if proc.returncode != 0 or not reply:
+        raise RuntimeError(((err or "") or (out or "") or "empty reply")[:600])
     return reply
 
 def clean_user_text(t: str) -> str:
@@ -232,6 +254,15 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json({"error": "not found"}, 404)
     def do_POST(self):
+        if self.path == "/api/chat/cancel":
+            with STATE_LOCK:
+                proc = STATE.get("proc")
+                was_running = bool(proc is not None and proc.poll() is None)
+                if was_running:
+                    STATE["cancelled"] = True
+            if was_running:
+                proc.terminate()
+            return self._json({"ok": True, "cancelled": was_running})
         if self.path != "/api/chat":
             return self._json({"error": "not found"}, 404)
         n = int(self.headers.get("Content-Length") or 0)
