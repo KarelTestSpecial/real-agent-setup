@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+## [1.11.3] - 2026-12-15
 ### Fixed
 - **Praatbox — the Interrupt button tooltip now mentions Escape.** The tooltip says the Escape key works too, matching the existing keyboard handler, so the shortcut is discoverable without reading the source. The maintainer's local instance got the same tooltip.
 
