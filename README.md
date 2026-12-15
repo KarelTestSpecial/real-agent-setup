@@ -163,6 +163,7 @@ MACCHA comes with a suite of pre-configured tools designed to extend your agent'
 - **Himalaya Email CLI (`~/.local/bin/himalaya`)**: An optional, safe terminal-based email client. The `setup.sh` script offers to download and configure it for you (binary into `~/.local/bin`, PATH line into your shell rc), so agents can draft emails — subject to the strict HITL rules before sending.
 - **Google Drive Integration (`INFRA/mydrive-access-tool.js` & `INFRA/gdrive-markdown-uploader.js`)**: Bridge tools that allow your CLI agents to securely read and parse your Google Docs/Drive files, as well as automatically convert and upload local markdown documents to Google Drive.
 - **AI Waterfall / Deep Research (`INFRA/run_deep_research.js`)**: A powerful asynchronous research script that agents can trigger to perform deep web scraping and analysis, dropping the results back into the workspace.
+- **Praatbox voice conversation (`cli-tools/praatbox` → `cli-tools/praatbox-app/`)**: a local page that turns spoken words into an agent conversation and reads the answers back aloud — Chrome's built-in speech recognition in, `speechSynthesis` out, no speech API and no key. Server-side `/help`, `/context`, `/new` and `/compact` commands keep long voice conversations inside the context limit, and the history and context meter read the live OpenCode session export. See `cli-tools/praatbox-app/README.md`.
 
 ### 🧭 7. Lesson Routing (`learned-lessons/`)
 
@@ -180,6 +181,7 @@ Not everything the harness knows is a mandate or a script — some of it is a *w
 
 - **`step-by-step`**: patient, one-step-at-a-time guidance. Exactly one step per message, always restarting at step 1, waiting for the user's "done" before moving on, and pausing in front of anything that changes something (send, submit, delete, pay) until the user says go. Made for the moment a user says "slow down", "walk me through it", or is doing something for the first time.
 - **`phone-conversation-mode`**: answer question mails as Gmail drafts while the user is in a face-to-face conversation. A shell heartbeat (0 tokens when idle) posts one prompt per real question, a model guard keeps the session on a free model, and nothing is ever sent. Generic scripts and a config template ship in `scripts/`; all personal values live in one config file.
+- **`praatbox-output`**: the speakable output style for voice conversations — short sentences, no Markdown, lists made oral, URLs and file paths never spelled out, because every reply is read aloud verbatim. Companion to the Praatbox page, whose server reads the marked rules block from this skill into every prompt.
 - **`skills/README.md`**: the curation policy. The skills are **hand-maintained here, deliberately static** — like the `system-brain/` templates, they change when the maintainer decides to, and are never auto-synced from a personal setup (where personal, Dutch-language variants live).
 
 Installing a skill is one copy into your harness's skills directory (`~/.agents/skills/`, `~/.claude/skills/`, …); `setup.sh` does it for you.
@@ -212,6 +214,7 @@ real-agent-setup/
 ├── skills/                        # Drop-in agent skills (English, harness-agnostic)
 │   ├── step-by-step/              #   One step per message; the user keeps the reins
 │   ├── phone-conversation-mode/   #   Phone → mail → drafts; shell heartbeat, model guard
+│   ├── praatbox-output/           #   Speakable output style for voice conversations
 │   └── README.md                  #   Curation policy (hand-maintained, deliberately static)
 ├── setup.sh                       # Install script for new machines
 ├── uninstall.sh                   # Reverse of setup.sh (dry-run by default)

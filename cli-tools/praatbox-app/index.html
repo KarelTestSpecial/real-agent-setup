@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Praatbox — speak with your agent</title>
+<style>
+  html,body{height:100%}
+  body{font-family:system-ui,sans-serif;margin:0;display:flex;flex-direction:column;height:100dvh;line-height:1.5}
+  header,footer{padding:.6rem 1rem}
+  header{border-bottom:1px solid #d5dbe8;background:#f7f9fd}
+  footer{border-top:1px solid #d5dbe8;background:#f7f9fd}
+  h1{font-size:1.25rem;margin:.1rem 0 .4rem}
+  button{font-size:1rem;padding:.55rem 1rem;margin:.2rem .25rem .2rem 0;cursor:pointer}
+  button:disabled{opacity:.45;cursor:default}
+  .big{font-size:1.15rem;font-weight:600}
+  #history{flex:1;overflow-y:auto;padding:.6rem 1rem}
+  .turn{border-radius:10px;padding:.6rem .9rem;margin:.5rem 0;max-width:92%}
+  .turn.user{background:#eef2f8;border:1px solid #ccd6ea;margin-left:auto}
+  .turn.assistant{background:#eef7ee;border:1px solid #b8d8b8;margin-right:auto}
+  .turnhead{font-size:.85rem;color:#555;margin-bottom:.2rem}
+  .turn p{margin:.25rem 0;white-space:pre-wrap}
+  .passage{cursor:pointer;border-radius:6px;padding:.15rem .3rem}
+  .passage:hover{background:#dcefd4}
+  #ctxbar{height:12px;background:#e3e8f2;border-radius:6px;overflow:hidden;max-width:520px}
+  #ctxfill{height:100%;width:0%;background:#4caf50;transition:width .4s}
+  #status{color:#444;margin:.3rem 0;min-height:1.4em}
+  #input{width:100%;box-sizing:border-box;font-size:1.05rem}
+  select{font-size:1rem;max-width:100%}
+  .hint{color:#666;font-size:.9rem}
+</style>
+<body>
+
+<header>
+  <h1>🎙️ Praatbox — speak with your agent</h1>
+  <div>
+    <b>Context:</b> <span id="ctxText">loading…</span>
+    <div id="ctxbar"><div id="ctxfill"></div></div>
+  </div>
+  <label>Voice:
+    <select id="voice"><option>loading voices…</option></select>
+  </label>
+  <label><input type="checkbox" id="readAloud" checked> read answers aloud</label>
+  <small id="serverStatus">loading server status…</small>
+</header>
+
+<main id="history"><div class="turn assistant">(loading history…)</div></main>
+
+<footer>
+  <p id="status">Ready. Click “Speak” — Chrome will ask once for microphone permission.</p>
+  <textarea id="input" rows="3" placeholder="Your dictated text appears here live — edit it, or type here yourself."></textarea>
+  <div>
+    <button id="speakBtn" class="big">🎙️ Speak</button>
+    <button id="stopSend" disabled>⏹ Stop and send</button>
+    <button id="stopEdit" disabled>✏️ Stop and edit</button>
+    <button id="stopDiscard" disabled>🗑 Stop and discard</button>
+  </div>
+  <div>
+    <button id="sendBtn">▶ Send text</button>
+    <button id="clearBtn">Clear box</button>
+    <button id="stopVoiceBtn">⏹ Stop voice</button>
+    <button id="replayBtn">🔁 Replay last answer</button>
+    <button id="readSelectionBtn">🔊 Read selection</button>
+  </div>
+  <div class="hint">While recording, Praatbox keeps listening until you pick a stop button; pauses are fine.
+    Click a <b>paragraph</b> in an answer to hear only that one.
+    Commands (type only): <b>/help</b> · <b>/context</b> · <b>/new</b> · <b>/compact</b> — send them via “Send text”.<br>
+    <span id="sessionHint"></span></div>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+// Change to your language, e.g. 'nl-NL', 'de-DE' or 'fr-FR'.
+const RECOGNITION_LANG = 'en-US';
+let lastAnswer = '', speakDone = null;
+let recognition = null, wantRecording = false, recActive = false,
+    stopAction = null, finalText = '', recordTimer = null;
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  $('serverStatus').textContent = d.opencode
+    ? '✅ OpenCode ' + d.opencode + '.'
+    : '⚠️ OpenCode not found? ' + (d.error || '');
+  $('sessionHint').textContent = 'Session: ' + (d.session || '?');
+}).catch(e => $('serverStatus').textContent = '⚠️ Server status failed: ' + e);
+
+function fillVoices(){
+  const voices = speechSynthesis.getVoices();
+  if (!voices.length) return;            // voices load asynchronously
+  const rank = v => v.lang.startsWith(RECOGNITION_LANG) ? 0 : v.lang.startsWith('en') ? 1 : 2;
+  voices.sort((a,b) => rank(a) - rank(b));
+  const sel = $('voice'); sel.innerHTML = '';
+  voices.forEach(v => { const o = document.createElement('option');
+    o.value = v.name; o.textContent = `${v.name} [${v.lang}]`; sel.appendChild(o); });
+  sel.value = voices[0].name;
+}
+speechSynthesis.onvoiceschanged = fillVoices; fillVoices();
+
+// [[clean:start]] Clean Markdown before speaking it aloud or showing it.
+// Otherwise the voice reads every character ("asterisk asterisk ...").
+function speechText(t){
+  let s = String(t);
+  s = s.replace(/```[a-zA-Z0-9_-]*\n?/g, ' ');
+  s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  s = s.replace(/https?:\/\/\S+/g, ' link ');
+  s = s.replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ');
+  s = s.replace(/\|/g, ', ');
+  s = s.replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, ' ');
+  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+  s = s.replace(/^\s*>\s?/gm, '');
+  s = s.replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '');
+  s = s.replace(/(\*\*|__)([\s\S]*?)\1/g, '$2');
+  s = s.replace(/\*([\s\S]*?)\*/g, '$1');
+  s = s.replace(/`+/g, '');
+  s = s.replace(/_/g, ' ');
+  s = s.replace(/[*#~>]/g, '');
+  return s.replace(/\s+/g, ' ').trim();
+}
+function displayText(t){
+  let s = String(t);
+  s = s.replace(/!\[[^\]]*\]\(([^)]*)\)/g, '$1');
+  s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  s = s.replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, '');
+  s = s.replace(/\|/g, ' · ');
+  s = s.replace(/^\s*(-{3,}|\*{3,})\s*$/gm, '');
+  s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+  s = s.replace(/^\s*>\s?/gm, '');
+  s = s.replace(/^\s*[-*+]\s+/gm, '• ');
+  s = s.replace(/(\*\*|__)([\s\S]*?)\1/g, '$2');
+  s = s.replace(/\*([\s\S]*?)\*/g, '$1');
+  s = s.replace(/`+/g, '');
+  s = s.replace(/\*/g, '');
+  return s;
+}
+// [[clean:end]]
+
+// Speak in chunks of at most 180 characters; surface voice errors in the status line.
+function speak(text){
+  text = speechText(text);
+  return new Promise(res => {
+    if (speakDone){ const r = speakDone; speakDone = null; r(); }
+    speechSynthesis.cancel();
+    const chunks = []; let cur = '';
+    for (const sentence of (text.match(/[^.!?]+[.!?]+["”']?\s*/g) || [text])){
+      if ((cur + ' ' + sentence).trim().length > 180 && cur.trim()){ chunks.push(cur.trim()); cur = sentence; }
+      else cur += ' ' + sentence;
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    let done = false;
+    const doneFn = () => { if (!done){ done = true; clearInterval(keep); res(); } };
+    speakDone = doneFn;
+    chunks.forEach((s, i) => {
+      const u = new SpeechSynthesisUtterance(s);
+      const v = speechSynthesis.getVoices().find(x => x.name === $('voice').value);
+      if (v){ u.voice = v; u.lang = v.lang; }
+      u.rate = 1.0;
+      u.onerror = e => { $('status').textContent = '⚠️ Voice error: ' + (e.error || 'unknown') + ' — the answer is in the history above.';
+                         if (i === chunks.length - 1) doneFn(); };
+      u.onend = () => { if (i === chunks.length - 1) doneFn(); };
+      speechSynthesis.speak(u);
+    });
+    const keep = setInterval(() => { if (speechSynthesis.paused) speechSynthesis.resume(); }, 5000);
+  });
+}
+
+// --- Context meter + history (real session history via the server) ---
+function updateContext(ctx){
+  if (!ctx) return;
+  const fmt = n => Number(n).toLocaleString('en-US');
+  $('ctxText').textContent = `~${fmt(ctx.used)} of ${fmt(ctx.limit)} tokens (${ctx.pct}%)`;
+  const fill = $('ctxfill');
+  fill.style.width = Math.min(100, ctx.pct) + '%';
+  fill.style.background = ctx.pct < 70 ? '#4caf50' : ctx.pct < 90 ? '#e6a817' : '#d32f2f';
+}
+function makeParagraphs(container, text){
+  text.split(/\n{2,}/).forEach(paragraph => {
+    if (!paragraph.trim()) return;
+    const p = document.createElement('p');
+    p.className = 'passage';
+    p.title = 'Click to hear only this paragraph';
+    p.textContent = displayText(paragraph);
+    p.onclick = () => speak(paragraph);
+    container.appendChild(p);
+  });
+}
+function renderHistory(turns){
+  const box = $('history'); box.innerHTML = '';
+  if (!turns.length){ box.innerHTML = '<div class="turn assistant">(no conversation yet)</div>'; return; }
+  turns.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'turn ' + t.role;
+    const h = document.createElement('div');
+    h.className = 'turnhead';
+    h.textContent = (t.role === 'user' ? '🧑 You' : '🤖 Assistant') +
+      (t.time ? ' · ' + new Date(t.time).toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'}) : '');
+    d.appendChild(h);
+    if (t.role === 'assistant'){ makeParagraphs(d, t.text); lastAnswer = t.text; }
+    else { const p = document.createElement('p'); p.textContent = t.text; d.appendChild(p); }
+    box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+}
+async function loadHistory(){
+  try {
+    const r = await fetch('/api/history');
+    const d = await r.json();
+    if (d.ok){ renderHistory(d.turns); updateContext(d.context);
+               $('sessionHint').textContent = 'Session: ' + (d.session || '?'); }
+    else $('status').textContent = '⚠️ History load failed: ' + (d.error || '');
+  } catch(e){ $('status').textContent = '⚠️ History load failed: ' + e; }
+}
+loadHistory();
+
+async function send(text){
+  text = text.trim();
+  if (!text) return false;
+  $('status').textContent = '⏳ The agent is thinking…';
+  let d;
+  try {
+    const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+                                        body: JSON.stringify({text: text})});
+    d = await r.json();
+  } catch(e){ $('status').textContent = '⚠️ Server unreachable: ' + e; return false; }
+  if (!d.ok){ $('status').textContent = '⚠️ Error: ' + (d.error || 'unknown — your text is still in the box.'); return false; }
+  lastAnswer = d.reply;
+  await loadHistory();      // refreshes the history and the context meter
+  $('status').textContent = '✅ Answer ready. Keep speaking with “Speak”, or click a paragraph to hear it on its own.';
+  if ($('readAloud').checked) await speak(d.reply);
+  return true;
+}
+
+// --- Recording: one box for dictation and correction, three stop buttons ---
+function setRecordingUI(inRecording){
+  $('speakBtn').disabled = inRecording;
+  $('stopSend').disabled = !inRecording;
+  $('stopEdit').disabled = !inRecording;
+  $('stopDiscard').disabled = !inRecording;
+  $('sendBtn').disabled = inRecording;
+  $('clearBtn').disabled = inRecording;
+  $('input').readOnly = inRecording;
+  $('speakBtn').textContent = inRecording ? '🎧 Recording…' : '🎙️ Speak';
+}
+function stopRecordTimer(){
+  if (recordTimer){ clearInterval(recordTimer); recordTimer = null; }
+}
+function finalizeStop(){
+  stopRecordTimer();
+  wantRecording = false; recActive = false;
+  const act = stopAction || 'edit';
+  stopAction = null;
+  setRecordingUI(false);
+  if (act === 'discard'){
+    $('input').value = '';
+    $('status').textContent = '🗑 Recording discarded — nothing was sent.';
+  } else if (act === 'send'){
+    const t = $('input').value;
+    $('input').value = '';
+    if (t.trim()) send(t);
+    else $('status').textContent = 'Nothing understood. Click “Speak” and try again.';
+  } else {  // edit: the text stays in the same box, ready to adjust
+    if ($('input').value.trim()){
+      $('status').textContent = '✏️ Recording stopped. Edit the text in the box below and click “Send text” — or speak again.';
+      $('input').focus();
+      $('input').setSelectionRange($('input').value.length, $('input').value.length);
+    } else {
+      $('status').textContent = 'Nothing understood. Click “Speak” and try again.';
+    }
+  }
+}
+function stopWith(action){
+  if (!wantRecording && !recActive) return;
+  stopAction = action;
+  wantRecording = false;
+  if (recActive && recognition){ try { recognition.stop(); } catch(e){ finalizeStop(); } }
+  else finalizeStop();   // recognition had already stopped (a restart was pending)
+}
+function makeRecognition(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const rec = new SR();
+  rec.lang = RECOGNITION_LANG;
+  rec.interimResults = true;
+  rec.continuous = true;
+  rec.onstart = () => { recActive = true; };
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++){
+      const r = e.results[i];
+      if (r.isFinal) finalText += r[0].transcript + ' ';
+      else interim += r[0].transcript;
+    }
+    $('input').value = (finalText + interim).trim();   // live in the input box
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      wantRecording = false;
+      $('status').textContent = '⚠️ Microphone refused (' + e.error + '). Allow Chrome access via the lock icon in the address bar, then try again.';
+    } else if (wantRecording) {
+      $('status').textContent = '🎧 Briefly interrupted (' + e.error + ') — listening again in a moment…';
+    }
+  };
+  rec.onend = () => {
+    recActive = false;
+    if (wantRecording){
+      setTimeout(() => {
+        if (wantRecording && recognition === rec){
+          try { rec.start(); }
+          catch(err){ $('status').textContent = '⚠️ Restart failed: ' + err + ' — your text is in the box.'; stopAction = 'edit'; finalizeStop(); }
+        }
+      }, 350);
+    } else {
+      finalizeStop();
+    }
+  };
+  return rec;
+}
+function startRecognition(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR){ $('status').textContent = '⚠️ This browser has no speech recognition (SpeechRecognition). Type your message in the box below.';
+            return; }
+  speechSynthesis.cancel();                 // do not record our own voice
+  speechSynthesis.resume();                 // the click is the gesture: audio may start
+  finalText = ''; stopAction = null;
+  $('input').value = '';
+  wantRecording = true;
+  recognition = makeRecognition();
+  setRecordingUI(true);
+  const started = Date.now();
+  stopRecordTimer();
+  recordTimer = setInterval(() => {
+    const s = Math.round((Date.now() - started) / 1000);
+    $('status').textContent = `🎧 Listening… (${s}s) — pauses are fine. Pick a stop button when done.`;
+    if (s >= 180){ $('status').textContent = '⏱️ Maximum recording reached — your text is in the box to edit and send.';
+                   stopWith('edit'); }
+  }, 1000);
+  $('status').textContent = '🎧 Listening… (0s) — pauses are fine. Pick a stop button when done.';
+  try { recognition.start(); }
+  catch(e){ $('status').textContent = '⚠️ Start failed: ' + e; stopAction = 'edit'; finalizeStop(); }
+}
+
+$('speakBtn').onclick = () => { speechSynthesis.resume(); startRecognition(); };
+$('stopSend').onclick = () => stopWith('send');
+$('stopEdit').onclick = () => stopWith('edit');
+$('stopDiscard').onclick = () => stopWith('discard');
+$('stopVoiceBtn').onclick = () => { speechSynthesis.cancel();
+  if (speakDone){ const r = speakDone; speakDone = null; r(); }
+  $('status').textContent = '⏹ Voice stopped. The answer stays in the history.'; };
+$('replayBtn').onclick = () => { if (lastAnswer) speak(lastAnswer); };
+$('readSelectionBtn').onclick = () => {
+  const sel = String(window.getSelection() || '').trim();
+  if (sel) speak(sel);
+  else $('status').textContent = '⚠️ Nothing selected. Select text in the history above first, or click a paragraph.';
+};
+$('sendBtn').onclick = async () => {
+  const t = $('input').value;
+  if (await send(t)) $('input').value = '';
+};
+$('clearBtn').onclick = () => { $('input').value = ''; $('status').textContent = 'Box cleared.'; };
+$('input').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') $('sendBtn').click();
+});
+setRecordingUI(false);
+</script>
+</body>
+</html>
