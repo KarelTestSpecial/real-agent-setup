@@ -209,17 +209,35 @@ async function loadHistory(){
 }
 loadHistory();
 
+// Show your own turn immediately: your text belongs in the history right
+// away, also while the agent is still thinking — not only after the reply.
+function showOwnTurn(text){
+  const box = $('history');
+  const d = document.createElement('div');
+  d.className = 'turn user';
+  const h = document.createElement('div');
+  h.className = 'turnhead';
+  h.textContent = '🧑 You · now';
+  const p = document.createElement('p');
+  p.textContent = text;
+  d.appendChild(h); d.appendChild(p); box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+  return d;
+}
+
 async function send(text){
   text = text.trim();
   if (!text) return false;
   $('status').textContent = '⏳ The agent is thinking…';
+  const bubble = showOwnTurn(text);
+  const cleanup = () => { bubble.remove(); $('input').value = text; };
   let d;
   try {
     const r = await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
                                         body: JSON.stringify({text: text})});
     d = await r.json();
-  } catch(e){ $('status').textContent = '⚠️ Server unreachable: ' + e; return false; }
-  if (!d.ok){ $('status').textContent = '⚠️ Error: ' + (d.error || 'unknown — your text is still in the box.'); return false; }
+  } catch(e){ $('status').textContent = '⚠️ Server unreachable: ' + e; cleanup(); return false; }
+  if (!d.ok){ $('status').textContent = '⚠️ Error: ' + (d.error || 'unknown — your text is still in the box.'); cleanup(); return false; }
   lastAnswer = d.reply;
   await loadHistory();      // refreshes the history and the context meter
   $('status').textContent = '✅ Answer ready. Keep speaking with “Speak”, or click a paragraph to hear it on its own.';
