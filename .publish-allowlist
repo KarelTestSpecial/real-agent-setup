@@ -40,6 +40,8 @@ cli-tools/session-startup
 cli-tools/start-opencode.sh
 cli-tools/storage-manager
 cli-tools/syscheck-upstairs
+cli-tools/talkmate
+cli-tools/talkmate-app
 cli-tools/tms_human_view.py
 cli-tools/tms_integrity_hook.py
 cli-tools/tms_shortlist_sync.py

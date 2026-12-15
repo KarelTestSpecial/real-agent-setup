@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-15
+### Added
+- **TalkMate — voice-narrated browser tour (`cli-tools/talkmate` → `cli-tools/talkmate-app/`).** A local, dependency-free app (Python 3 standard library only) that talks you through a website while the real browser tab navigates along to every stop: speech runs through the browser's own `speechSynthesis` voices (no text-to-speech API, no generation cost, no usage ceiling), and navigation runs through a `browse` CLI session. The bundled tour walks through Hugging Face; `BASE` and `STEPS` in `server.py` define your own, and only listed paths can be navigated to. Hard-won details are documented in its README: voices load asynchronously (`voiceschanged`), speech needs a user gesture (the start click unlocks the tour), long utterances must be chunked (~180 chars) or Chrome stalls, and auto-advance must never be gated on tab visibility — the listener watches the tour tab, so the control tab is normally hidden. Hand-maintained in this repository like `skills/` (the maintainer's Dutch-language local instance must not ship); the publish gates still cover it through `cli-tools/`.
+
 ## [1.9.0] - 2026-12-12
 ### Added
 - **`phone-conversation-mode` skill — generic phone-to-mail-to-drafts mode.** Hand-maintained derivative with a shell heartbeat (0 tokens when idle), acknowledgement only after a durable side-effect, a layered model-guard carousel, and the mail body treated as data. All personal values live in `config.env`; the scripts need no edits to reuse it.
