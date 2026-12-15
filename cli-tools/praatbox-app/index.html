@@ -20,6 +20,8 @@
   .turn p{margin:.25rem 0;white-space:pre-wrap}
   .passage{cursor:pointer;border-radius:6px;padding:.15rem .3rem}
   .passage:hover{background:#dcefd4}
+  .kopregel{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:1rem}
+  .contextmeter{flex:1 1 auto;max-width:520px}
   #ctxbar{height:12px;background:#e3e8f2;border-radius:6px;overflow:hidden;max-width:520px}
   #ctxfill{height:100%;width:0%;background:#4caf50;transition:width .4s}
   #status{color:#444;margin:.3rem 0;min-height:1.4em}
@@ -30,10 +32,12 @@
 <body>
 
 <header>
+  <div class="kopregel">
   <h1>🎙️ Praatbox — speak with your agent</h1>
-  <div>
+  <div class="contextmeter">
     <b>Context:</b> <span id="ctxText">loading…</span>
     <div id="ctxbar"><div id="ctxfill"></div></div>
+  </div>
   </div>
   <label>Voice:
     <select id="voice"><option>loading voices…</option></select>
