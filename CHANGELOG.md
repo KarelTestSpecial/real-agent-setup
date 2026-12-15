@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+## [1.11.1] - 2026-12-15
 ### Fixed
 - **Praatbox shows your own message immediately.** Sending with Stop and send or Send text used to make your words disappear from sight until the answer arrived and the history reloaded — so while the agent was thinking, you could not see what you had just said. Your turn now appears in the history right away; if sending fails, the echo is removed again and your text is restored to the input box for a retry. The maintainer's local instance got the same fix. A follow-up pass also guards the still-busy case: your text is only cleared once its echo stands in the history, and a refused send leaves it in the input with an explanation in the status line instead of dropping it silently.
 
