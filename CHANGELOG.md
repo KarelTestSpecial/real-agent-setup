@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+## [1.11.0] - 2026-12-15
 ### Added
 - **Praatbox — voice conversation page (`cli-tools/praatbox` → `cli-tools/praatbox-app/`) plus the `praatbox-output` skill.** A local, dependency-free app (Python 3 standard library only, binds to `127.0.0.1` only) that turns a browser page into a spoken conversation with your agent: Chrome's Web Speech recognition transcribes you (no speech-to-text API, no key, no generation cost), the server posts the transcript to `opencode run` in one fixed session, and the page reads the answer back aloud through `speechSynthesis` in chunks of at most 180 characters. Server-side slash commands (`/help`, `/context`, `/new`, `/compact`) are handled locally — in `opencode run` mode they would otherwise be read as plain text — and `/compact` continues in a fresh session carrying only a spoken summary, so a long voice conversation survives its own context limit. The history view and the context meter both read the single source (`opencode session export`); the page strips Markdown before speaking as a safety net, and the real style rules live in the companion `praatbox-output` skill, whose marked block the server injects fresh into every prompt. Hand-maintained in this repository like TalkMate and `skills/` (the maintainer's Dutch-language local instance must not ship); the launcher is deliberately absent from `.publish-allowlist` for the same reason TalkMate's app notes record — a local launcher points at the maintainer's own instance, while the shipped one resolves `praatbox-app/` relative to itself. The publish gates still cover everything through `cli-tools/` and `skills/`.
 
