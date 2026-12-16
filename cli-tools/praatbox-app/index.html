@@ -46,9 +46,10 @@ document.documentElement.dataset.theme=t;}catch(e){document.documentElement.data
   #status{color:var(--muted);margin:.3rem 0;min-height:1.4em}
   #input{width:100%;box-sizing:border-box;font-size:1.05rem}
   textarea,select,input{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px}
-  select{font-size:1rem;max-width:100%}
-  #modelSelect{max-width:220px}
+  select{box-sizing:border-box;font-size:1rem;max-width:210px}
   .hint{color:var(--muted);font-size:.9rem}
+  .controlregel{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;margin-top:.4rem}
+  .popuphint{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:.6rem .9rem;position:absolute;top:88px;left:1rem;z-index:50;max-width:340px;font-size:.9rem;color:var(--muted);box-shadow:0 2px 8px rgba(0,0,0,.1)}
   #interruptBtn{float:right}
   #thinkPanel{background:var(--thinkbg);border:1px solid var(--thinkborder);border-radius:10px;padding:.5rem .8rem;margin:.3rem 0}
   .spinner{display:inline-block;width:16px;height:16px;border:3px solid var(--spin);border-top-color:var(--spintop);border-radius:50%;animation:spin 0.9s linear infinite;vertical-align:-3px;margin-right:.4rem}
@@ -58,22 +59,28 @@ document.documentElement.dataset.theme=t;}catch(e){document.documentElement.data
 
 <header>
   <div class="kopregel">
-  <h1>🎙️ Praatbox — speak with your agent</h1>
-  <div class="contextmeter">
-    <b>Context:</b> <span id="ctxText">loading…</span>
-    <div id="ctxbar"><div id="ctxfill"></div></div>
+    <h1>🎙️ Praatbox — speak with your agent</h1>
+    <div class="contextmeter">
+      <b>Context:</b> <span id="ctxText">loading…</span>
+      <div id="ctxbar"><div id="ctxfill"></div></div>
+    </div>
+    <label><input type="checkbox" id="readAloud" checked> read answers aloud</label>
+    <small id="serverStatus">loading server status…</small>
+    <button id="hintBtn" title="Help">i</button>
+    <button id="themeBtn" title="Toggle light/dark">🌙 Dark</button>
   </div>
-  <button id="themeBtn" title="Toggle light/dark">🌙 Dark</button>
+  <div class="controlregel">
+    <span id="sessionHint">Session: loading…</span>
+    <label><select id="voice" aria-label="Voice" title="Voice"><option>loading voices…</option></select>
+    </label>
+    <label><select id="modelSelect" aria-label="Model" title="Model"><option value="">loading models…</option></select>
+    </label>
   </div>
-  <label>Model:
-    <select id="modelSelect"><option value="">loading models…</option></select>
-  </label>
-  <label>Voice:
-    <select id="voice"><option>loading voices…</option></select>
-  </label>
-  <label><input type="checkbox" id="readAloud" checked> read answers aloud</label>
-  <small id="serverStatus">loading server status…</small>
 </header>
+
+<div id="helpPopup" hidden class="popuphint">While recording, Praatbox keeps listening until you pick a stop button; pauses are fine.
+Click a <b>paragraph</b> in an answer to hear only that one.
+Commands: <b>/help</b> · <b>/context</b> (type only) · <b>/new</b> · <b>/compact</b> (buttons below, or type them).</div>
 
 <main id="history"><div class="turn assistant">(loading history…)</div></main>
 
@@ -94,16 +101,12 @@ document.documentElement.dataset.theme=t;}catch(e){document.documentElement.data
     <button id="sendBtn">▶ Send text</button>
     <button id="clearBtn">Clear box</button>
     <button id="stopVoiceBtn">⏹ Stop voice</button>
+    <button id="replayBtn">🔁 Replay last answer</button>
+    <button id="readSelectionBtn">🔊 Read selection</button>
     <button id="interruptBtn" disabled title="Stop the running turn for real, also server-side (the Escape key works too)">⏹ Interrupt</button>
     <button id="newBtn">/new</button>
     <button id="compactBtn">/compact</button>
-    <button id="replayBtn">🔁 Replay last answer</button>
-    <button id="readSelectionBtn">🔊 Read selection</button>
   </div>
-  <div class="hint">While recording, Praatbox keeps listening until you pick a stop button; pauses are fine.
-    Click a <b>paragraph</b> in an answer to hear only that one.
-    Commands: <b>/help</b> · <b>/context</b> (type only) · <b>/new</b> · <b>/compact</b> (buttons above, or type them).<br>
-    <span id="sessionHint"></span></div>
 </footer>
 
 <script>
@@ -116,8 +119,8 @@ let recognition = null, wantRecording = false, recActive = false,
 
 fetch('/api/status').then(r => r.json()).then(d => {
   $('serverStatus').textContent = d.opencode
-    ? '✅ OpenCode ' + d.opencode + '.'
-    : '⚠️ OpenCode not found? ' + (d.error || '');
+    ? '✅ ' + d.opencode + '.'
+    : '⚠️ CLI not found? ' + (d.error || '');
   $('sessionHint').textContent = 'Session: ' + (d.session || '?');
 }).catch(e => $('serverStatus').textContent = '⚠️ Server status failed: ' + e);
 
@@ -131,6 +134,13 @@ $('themeBtn').onclick = () => {
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem('praatbox-theme', next); } catch(e){}
   setThemeLabel();
+};
+
+// Help popup: the i-button toggles the explanation under the header.
+$('hintBtn').onclick = () => {
+  const el = $('helpPopup');
+  if (el.hasAttribute('hidden')) el.removeAttribute('hidden');
+  else el.hidden = true;
 };
 setThemeLabel();
 
