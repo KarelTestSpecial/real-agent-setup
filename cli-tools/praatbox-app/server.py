@@ -322,9 +322,9 @@ def ask_opencode(text: str, session: str = None) -> str:
     provider retries, streaming text growth, and stalls — so a long wait
     is visible instead of silent. The `opencode run` CLI path remains only
     as a fallback when the service is unreachable before sending."""
-    regels = load_rules()
-    prompt = (f"[VOICE-MODE]\n{regels}\n\nUser says: {text}"
-              if regels else text)
+    style_rules = load_rules()
+    prompt = (f"[VOICE-MODE]\n{style_rules}\n\nUser says: {text}"
+              if style_rules else text)
     session_id = session or SESSION
     with LOCK:  # one session: never run turns in parallel
         STATE.update(activity="The agent is thinking…", events=[])
@@ -437,9 +437,9 @@ def _ask_via_run_cli(text: str, session: str = None) -> str:
     """Fallback path: a fresh `opencode run` per turn (events feed STATE,
     the reply is the text of the last step). Note this route can fall on a
     different free-quota pool than the serve service."""
-    regels = load_rules()
-    prompt = (f"[VOICE-MODE]\n{regels}\n\nUser says: {text}"
-              if regels else text)
+    style_rules = load_rules()
+    prompt = (f"[VOICE-MODE]\n{style_rules}\n\nUser says: {text}"
+              if style_rules else text)
     kandidaten = []
     with LOCK:  # one session: never run turns in parallel
         STATE.update(activity="The agent is thinking…", events=[])
