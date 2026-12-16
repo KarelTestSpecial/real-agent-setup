@@ -124,18 +124,18 @@ instance, while the shipped launcher resolves `praatbox-app/` relative to
 itself. The publish gates (PII and English-only) still cover everything
 through `cli-tools/` in `SYNC_DIRS`.
 
-## Platform en beste werking
+## Platform and best usage
 
-De praatbox werkt het beste op een Chromebook of op een computer met het ChromeOS-besturingssysteem. Daar zit de lokale spraakdienst van het systeem ingebouwd. De browser kan deze dienst gebruiken voor snelle spraakherkenning.
+The Praatbox works best on a Chromebook or on a computer with the ChromeOS operating system. The system's local speech service is built in there. The browser can use this service for fast speech recognition.
 
-Op andere systemen, zoals Linux of Crostini, werkt spraakherkenning minder goed of helemaal niet. Die systemen ontbreken de lokale ChromeOS-dienst. De cloud-versie is afhankelijk van Google API-sleutels die niet standaard in elke browser zitten.
+On other systems, such as Linux or Crostini, speech recognition works less well or not at all. Those systems lack the local ChromeOS service. The cloud version depends on Google API keys that are not standard in every browser.
 
-Je hebt wel alternatieven. Open source tools zoals Vosk, Whisper en Nerd Dictation kunnen lokaal draaien op je eigen computer. Deze werken offline en zonder internetverbinding.
+You do have alternatives. Open source tools such as Vosk, Whisper and Nerd Dictation can run locally on your own computer. They work offline and without an internet connection.
 
-## Chromebook handleiding
+## Chromebook guide
 
-Op een Chromebook doe je dit:
+On a Chromebook, do this:
 
-Eén. Open de terminal. Typ `cli-tools/praatbox` en druk op enter. Of typ `python3 cli-tools/praatbox-app/server.py`. De opencode CLI moet op je pad staan.
+One. Open the terminal. Type `cli-tools/praatbox` and press enter. Or type `python3 cli-tools/praatbox-app/server.py`. The opencode CLI must be on your path.
 
-Twee. Open Chrome op Chrome OS. Ga naar het adres `127.0.0.1:8918`. Gebruik niet de Chrome browser binnen Crostini. Klik op de knop `Speak`. Geef toegang tot de microfoon. Je kunt nu spreken.
+Two. Open Chrome on Chrome OS. Go to the address `127.0.0.1:8918`. Do not use the Chrome browser inside Crostini. Click the `Speak` button. Grant access to the microphone. You can now speak.
