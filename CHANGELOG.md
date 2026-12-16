@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-16
+### Added
+- **Praatbox — serve-service turns.** A turn now starts with `POST /api/chat` (202) and the page polls `/api/chat/status` for the result instead of blocking on `opencode run`. Long turns no longer break a single open HTTP connection, and reloading the page mid-turn resumes polling.
+- **Praatbox — thinking panel.** Shows the current activity, elapsed seconds and the last progress events (tool use, streaming text growth, provider retries, stalls) while the agent works.
+- **Praatbox — human-readable provider errors.** Free-limit errors show the wait time in minutes; upstream overload (429) names the model; quota errors (402) say to add credit or pick a free model.
+- **Praatbox — model picker.** Choose a model from the providers with stored auth; the choice is saved in `model.txt` and survives restarts (`PRAATBOX_MODEL` is only an initial fallback).
+- **Praatbox — buttons and theme.** `/new` and `/compact` buttons below the input box; light/dark theme toggle remembered in localStorage; help popup via the i-button.
+### Changed
+- **Praatbox — status line.** Shows the CLI version (`opencode v2.5.1`) without the "OpenCode" prefix, so it stays neutral for any CLI harness.
+- **Praatbox — timeout.** After 600 seconds the server interrupts the serve-side turn before reporting the timeout, so a streaming loop cannot keep the session busy and block the next prompt.
+- **Praatbox — control row.** Session id first, then voice and model without "Stem:" / "Model:" labels.
+### Fixed
+- **Praatbox — lost turn on busy session.** An intermediate step with tool parts is no longer treated as the final answer; the reply is returned only when the session reports `idle`, so a long turn no longer silently swallows a new prompt.
+
 ## [1.11.3] - 2026-12-15
 ### Fixed
 - **Praatbox — the Interrupt button tooltip now mentions Escape.** The tooltip says the Escape key works too, matching the existing keyboard handler, so the shortcut is discoverable without reading the source. The maintainer's local instance got the same tooltip.
