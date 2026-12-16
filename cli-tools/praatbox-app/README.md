@@ -123,3 +123,19 @@ from `.publish-allowlist`: a local launcher points at the maintainer's own
 instance, while the shipped launcher resolves `praatbox-app/` relative to
 itself. The publish gates (PII and English-only) still cover everything
 through `cli-tools/` in `SYNC_DIRS`.
+
+## Platform en beste werking
+
+De praatbox werkt het beste op een Chromebook of op een computer met het ChromeOS-besturingssysteem. Daar zit de lokale spraakdienst van het systeem ingebouwd. De browser kan deze dienst gebruiken voor snelle spraakherkenning.
+
+Op andere systemen, zoals Linux of Crostini, werkt spraakherkenning minder goed of helemaal niet. Die systemen ontbreken de lokale ChromeOS-dienst. De cloud-versie is afhankelijk van Google API-sleutels die niet standaard in elke browser zitten.
+
+Je hebt wel alternatieven. Open source tools zoals Vosk, Whisper en Nerd Dictation kunnen lokaal draaien op je eigen computer. Deze werken offline en zonder internetverbinding.
+
+## Chromebook handleiding
+
+Op een Chromebook doe je dit:
+
+Eén. Open de terminal. Typ `cli-tools/praatbox` en druk op enter. Of typ `python3 cli-tools/praatbox-app/server.py`. De opencode CLI moet op je pad staan.
+
+Twee. Open Chrome op Chrome OS. Ga naar het adres `127.0.0.1:8918`. Gebruik niet de Chrome browser binnen Crostini. Klik op de knop `Speak`. Geef toegang tot de microfoon. Je kunt nu spreken.
