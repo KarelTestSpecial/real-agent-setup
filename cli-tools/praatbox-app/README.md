@@ -2,12 +2,15 @@
 
 A local voice-conversation page for an OpenCode agent. You speak in a
 Chromium-family browser; Chrome's built-in Web Speech recognition turns it
-into text, the server posts that text as a prompt to `opencode run` in one
-fixed session, and the page reads the answer back aloud with
-`speechSynthesis`. Python 3 standard library only, binds to `127.0.0.1:8918`,
-no speech-to-text or text-to-speech API — so no key, no generation cost for
-the speech part, and no usage ceiling to manage. Model use is whatever a
-normal `opencode run` turn costs.
+into text, the server posts that text as a prompt into one fixed session on
+the running OpenCode serve service, and the page reads the answer back aloud
+with `speechSynthesis`. Python 3 standard library only, binds to
+`127.0.0.1:8918`, no speech-to-text or text-to-speech API — so no key, no
+generation cost for the speech part, and no usage ceiling to manage. Model
+use is whatever a normal turn through the serve service costs. (`opencode
+run` remains as a fallback when the service is unreachable before sending;
+note the run CLI and the serve service can fall on different free-quota
+pools.)
 
 ## Usage
 
@@ -37,10 +40,10 @@ and send:
 - `/context` — current context use: tokens of the last model call against
   the session limit, plus the model name.
 - `/new` — start an empty conversation with a clean context. The old
-  session stays reachable in the TUI.
+  session stays reachable in the TUI. (Button below the input box, or type it.)
 - `/compact` — summarise the conversation so far (at most 150 words, in
   speakable short sentences) and continue in a fresh session with only the
-  summary. Use this when the context meter runs high.
+  summary. Use this when the context meter runs high. (Button, or type it.)
 
 ## Configuration
 
@@ -52,6 +55,8 @@ All through environment variables, no file edits needed:
 | `PRAATBOX_SESSION` | `ses_praatbox0001` | Fixed OpenCode session to converse in. |
 | `PRAATBOX_STATE_FILE` | `./session.txt` | Where `/new` and `/compact` remember the active session id. |
 | `PRAATBOX_CONTEXT_LIMIT` | `1048576` | Context-window size of your model, for the meter and the `/context` command. |
+| `PRAATBOX_MODEL_FILE` | `./model.txt` | Where the model-picker choice is remembered across restarts. |
+| `PRAATBOX_MODEL` | *(session default)* | Initial model (`provider/model`, optionally `#variant`) — only used when no `model.txt` choice exists yet. |
 | `PRAATBOX_RULES_FILE` | see below | Speakable-output style file (see “Output style”). |
 
 To talk another language: set `RECOGNITION_LANG` at the top of the script
@@ -90,6 +95,22 @@ That is a net, not an invitation to send markup anyway.
   `PRAATBOX_CONTEXT_LIMIT`.
 - **Never record our own voice.** Starting a recording cancels any running
   synthesis first.
+- **Turns are polled, never held open.** `POST /api/chat` starts the turn and
+  answers `202`; the page polls `/api/chat/status` for the result. A long
+  run therefore survives connection drops and even a page reload. The
+  status carries progress events (tool use, streaming text growth, provider
+  retries, stalls), shown in the thinking panel while the agent works.
+- **An intermediate step is not the answer.** A completed step that includes
+  a tool call means the turn continues. The reply is a completed text step
+  without tool parts, returned only once the session reports `idle`;
+  provider errors are translated to one speakable sentence (including the
+  wait in minutes for free-limit errors) instead of the raw generic message.
+- **Timeouts interrupt server-side.** After 600 seconds the server interrupts
+  the serve-side turn before reporting the timeout — otherwise a streaming
+  loop keeps the session busy and the next prompt never lands in it.
+- **Model choice is saved, not forced.** The picker writes `model.txt`;
+  `PRAATBOX_MODEL` is only an initial fallback when no saved choice exists,
+  so restarting never silently overrides what you picked in the page.
 
 ## Maintenance note
 
