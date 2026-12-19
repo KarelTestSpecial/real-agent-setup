@@ -158,7 +158,7 @@ line. Read the router *before* you start a task, not after.
 
 ---
 
-*MACCHA v1.11.3 | Multi-Agent Continuous Context Harness*
+*MACCHA v1.13.0 | Multi-Agent Continuous Context Harness*
 *"Continuity is the key to agentic performance."*
 
 ---
