@@ -34,19 +34,19 @@ cli-tools/memanto_cli.py
 cli-tools/pii-check.mjs
 cli-tools/pii-words.example.json
 cli-tools/port-registry
-# Praatbox app dir only: the launcher (cli-tools/praatbox) is hand-maintained
-# in-repo like TalkMate's and deliberately absent here — a local launcher
+# TalkMate app dir only: the launcher (cli-tools/talkmate) is hand-maintained
+# in-repo like Talking tour-guide's and deliberately absent here — a local launcher
 # points at the maintainer's own instance, while the shipped one resolves
-# praatbox-app/ relative to itself.
-cli-tools/praatbox-app
+# talkmate-app/ relative to itself.
+cli-tools/talkmate-app
 cli-tools/safety_gate.sh
 cli-tools/session-closeout
 cli-tools/session-startup
 cli-tools/start-opencode.sh
 cli-tools/storage-manager
 cli-tools/syscheck-upstairs
-cli-tools/talkmate
-cli-tools/talkmate-app
+cli-tools/talking-tour-guide
+cli-tools/talking-tour-guide-app
 cli-tools/tms_human_view.py
 cli-tools/tms_integrity_hook.py
 cli-tools/tms_shortlist_sync.py

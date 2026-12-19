@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+### Changed
+- **Renamed for clarity:** the voice-conversation page is now **TalkMate** (`cli-tools/talkmate` → `cli-tools/talkmate-app/`, companion skill `talkmate-output`, formerly Praatbox); the voice-narrated browser tour is now **Talking tour-guide** (`cli-tools/talking-tour-guide` → `cli-tools/talking-tour-guide-app/`, formerly TalkMate). Old `PRAATBOX_*` environment variables and the old session/prompt markers are still honoured for backwards compatibility.
 
 ## [1.12.0] - 2026-12-16
 ### Added

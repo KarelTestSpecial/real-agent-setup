@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Talking tour-guide — browser tour with voice</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.5}
+  h1{font-size:1.4rem} button{font-size:1.05rem;padding:.6rem 1.1rem;margin:.3rem .3rem .3rem 0;cursor:pointer}
+  #stoptext{background:#fff7e6;border:1px solid #e6cf9a;border-radius:10px;padding:1rem}
+  #status{color:#555} .big{font-size:1.2rem;font-weight:600}
+  select{font-size:1rem;max-width:100%}
+</style>
+<body>
+<h1>🤗 Talking tour-guide — a Hugging Face tour with voice</h1>
+<p>This page talks you through Hugging Face. Meanwhile watch your other tab
+   (tab group <b>talking-tour-guide-hf</b>): it navigates along to every stop automatically.
+   Voice = the browser's own voices (no API, no cost).</p>
+
+<label>Voice:
+  <select id="voice"><option>loading voices…</option></select>
+</label>
+<label><input type="checkbox" id="auto" checked> automatically continue to the next stop when I finish speaking</label>
+
+<div>
+  <button id="start" class="big">▶ Start the tour</button>
+  <button id="next">Next stop →</button>
+  <button id="prev">← Previous</button>
+  <button id="replay">🔁 Replay this stop</button>
+  <button id="stopvoice">⏹ Stop voice</button>
+</div>
+
+<p id="status">Not started yet. Click “Start the tour” — that click is also the user gesture the browser needs before it may speak (no autostart).</p>
+<div id="stoptext"><b>Ready to go.</b></div>
+<p><small id="browserstatus">checking browse status…</small></p>
+
+<script>
+const $ = id => document.getElementById(id);
+let steps = [], idx = -1, run = 0, speechDone = null;
+
+fetch('/api/steps').then(r => r.json()).then(d => steps = d.steps);
+fetch('/api/status').then(r => r.json()).then(d =>
+  $('browserstatus').textContent = d.browseConnected
+    ? '✅ browse is connected to Chrome — the talking-tour-guide-hf tab can navigate along.'
+    : '⚠️ browse does not seem connected. Detail: ' + d.detail.slice(0, 200));
+
+function fillVoices(){
+  const voices = speechSynthesis.getVoices();
+  if (!voices.length) return;            // voices load asynchronously; an empty first list is normal
+  const pref = v => v.lang === 'en-US' ? 0 : v.lang.startsWith('en-GB') ? 1 : v.lang.startsWith('en') ? 2 : v.lang.startsWith('nl') ? 3 : 4;
+  voices.sort((a,b) => pref(a) - pref(b));
+  const sel = $('voice'); sel.innerHTML = '';
+  voices.forEach(v => { const o = document.createElement('option');
+    o.value = v.name; o.textContent = `${v.name} [${v.lang}]`; sel.appendChild(o); });
+  sel.value = voices[0].name;
+}
+speechSynthesis.onvoiceschanged = fillVoices; fillVoices();
+
+// Speak in chunks of at most 180 characters: long Chrome utterances are known
+// to fall silent after ~15 seconds on some platforms. Errors land in the
+// status line instead of disappearing silently.
+function speak(text){
+  return new Promise(res => {
+    if (speechDone){ const r = speechDone; speechDone = null; r(); }
+    speechSynthesis.cancel();
+    const chunks = []; let cur = '';
+    for (const sentence of (text.match(/[^.!?]+[.!?]+["”']?\s*/g) || [text])){
+      if ((cur + ' ' + sentence).trim().length > 180 && cur.trim()){ chunks.push(cur.trim()); cur = sentence; }
+      else cur += ' ' + sentence;
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    let done = false;
+    const finish = () => { if (!done){ done = true; clearInterval(keep); res(); } };
+    speechDone = finish;
+    chunks.forEach((chunk, i) => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      const v = speechSynthesis.getVoices().find(x => x.name === $('voice').value);
+      if (v){ u.voice = v; u.lang = v.lang; }
+      u.rate = 1.0;
+      u.onerror = e => { $('status').textContent = '⚠️ Voice error: ' + (e.error || 'unknown') + ' — the text is below; click Next to continue.';
+                         if (i === chunks.length - 1) finish(); };
+      u.onend = () => { if (i === chunks.length - 1) finish(); };
+      speechSynthesis.speak(u);
+    });
+    const keep = setInterval(() => { if (speechSynthesis.paused) speechSynthesis.resume(); }, 5000);
+  });
+}
+
+async function goTo(i){
+  if (i < 0 || i >= steps.length) return;
+  const my = ++run;                       // a newer click always wins over a running stop
+  idx = i;
+  const step = steps[i];
+  $('stoptext').innerHTML = `<b>Stop ${i+1}/${steps.length}: ${step.title}</b><br>${step.say}<br><small>👀 In the talking-tour-guide-hf tab look at: ${step.look}</small>`;
+  $('status').textContent = `⏳ The talking-tour-guide-hf tab is navigating to ${step.path} …`;
+  const nav = fetch('/api/go', {method:'POST', headers:{'Content-Type':'application/json'},
+                                 body: JSON.stringify({index:i})})
+              .then(r => r.json()).catch(e => ({ok:false, error:String(e)}));
+  const talking = speak(step.say);
+  const navResult = await nav;
+  if (my !== run) return;
+  $('status').textContent = navResult.ok
+    ? `✅ Tab is on ${step.path}. I will keep talking…`
+    : `⚠️ Navigation failed (${navResult.error || ''}). Open ${step.path} yourself in the talking-tour-guide-hf tab; the voice keeps going.`;
+  await talking;
+  if (my !== run) return;
+  if ($('auto').checked) {
+    // No visibility check here: the listener watches the tour tab, so this
+    // control tab is usually hidden. Gating auto-advance on visibility is
+    // exactly what made an earlier version fall silent after stop one.
+    if (idx < steps.length - 1) setTimeout(() => { if (my === run) goTo(idx + 1); }, 900);
+    else $('status').textContent = '🏁 That was the tour. Just say the word: where do we dive deeper?';
+  } else {
+    $('status').textContent = 'Done with this stop. Click “Next stop”.';
+  }
+}
+
+$('start').onclick    = () => { speechSynthesis.resume(); goTo(0); };
+$('next').onclick     = () => goTo(idx + 1);
+$('prev').onclick     = () => goTo(idx - 1);
+$('replay').onclick   = () => { if (idx >= 0) speak(steps[idx].say); };
+$('stopvoice').onclick = () => { speechSynthesis.cancel(); if (speechDone){ const r = speechDone; speechDone = null; r(); } };
+</script>
+</body>
+</html>

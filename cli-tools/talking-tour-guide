@@ -1,0 +1,3 @@
+#!/bin/bash
+# Talking tour-guide — voice-narrated browser tour (server in ./talking-tour-guide-app/server.py)
+exec python3 "$(dirname "$0")/talking-tour-guide-app/server.py" "$@"
