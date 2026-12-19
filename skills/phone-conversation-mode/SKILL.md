@@ -11,12 +11,15 @@ description: >-
 # Phone conversation mode (phone → mail → drafts)
 
 The user starts the mode on a laptop, leaves the room with a phone, and sends
-mails to a dedicated account whose subject starts with a trigger prefix. Every
-question gets an answer as a **draft in `[Gmail]/Drafts`** — never sent. The
+mails to an account whose subject starts with a trigger prefix. Every
+question gets an answer as a **draft in the drafts folder of that same
+account** — never sent. The
 user reads the draft on the phone and decides what to say aloud.
 
 Nothing about the addressee is baked in: account, prefix, recipient, language,
-context file and the "never mention" list all come from one config file.
+context file and the "never mention" list all come from one config file. The
+account can be chosen per conversation (see Start, step 2); without a choice
+the configured account is used, so a single-account setup needs no changes.
 
 ## Why a shell heartbeat, not a prompt automation
 
@@ -60,7 +63,14 @@ mail is waiting. An idle heartbeat costs 0 tokens.
    `inflight.json = {}` and `vragen.json = {}`. **Do not clear `seen.json`**
    while older question mails are still in the inbox — otherwise old questions
    are answered again and produce duplicate drafts. Clear it only after those
-   mails have been archived.
+   mails have been archived. Question ids are namespaced per account
+   (`<account>:<mail-id>`; pre-namespacing ids belong to the configured
+   account), so switching the account below never collides with `seen.json`.
+   **Account choice (per conversation):** without a choice, the configured
+   `ACCOUNT` is used. If the user names another account at start (for example
+   "conversation mode on, work account"), write that one account name to
+   `$STATE_DIR/account.txt`; the heartbeat reads it on every run and falls back
+   to the configured account when the file is missing, empty or invalid.
 3. Write the current session id (`$OPENCODE_SESSION_ID`) to
    `$STATE_DIR/session.txt`. The shell heartbeat uses it to reach the agent via
    `opencode api session.prompt`.
@@ -73,8 +83,10 @@ mail is waiting. An idle heartbeat costs 0 tokens.
    - action: shell, command `<path>/hartslag.sh`
    (For a long day, use `180 seconds` and `6.5 hours` instead.)
 6. Write the returned automation id to `$STATE_DIR/automation.json`.
-7. Say briefly: mode on; send a mail to `$RECIPIENT` with subject
-   `$PREFIX…`; the first visible draft is the confirmation.
+7. Say briefly: mode on, **on account X**; send a mail to the own address of
+   account X (the configured `$RECIPIENT` for the default account) with subject
+   `$PREFIX…`; the first visible draft in that account's drafts folder is the
+   confirmation.
 8. Keep the session alive — only a real question posts a prompt to it.
 
 ## The heartbeat — what the shell does and what the agent sees

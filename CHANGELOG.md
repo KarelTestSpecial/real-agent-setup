@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+### Added
+- **Phone conversation mode — per-conversation account choice.** The user can now pick which Gmail account the conversation runs on at start (written to `$STATE_DIR/account.txt`), falling back to the configured `ACCOUNT` default. Question ids are namespaced per account (`<account>:<mail-id>`) so switching accounts never collides with `seen.json`. Each question carries its own `to` (the account's own address) and `draft_folder` (derived from himalaya's `\Drafts` attribute instead of a language-specific guess).
 
 ## [1.13.0] - 2026-12-19
 ### Changed
