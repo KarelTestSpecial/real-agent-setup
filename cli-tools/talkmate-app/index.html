@@ -71,6 +71,7 @@ document.documentElement.dataset.theme=t;}catch(e){document.documentElement.data
   </div>
   <div class="controlregel">
     <span id="sessionHint">Session: loading…</span>
+    <label>Continue with <select id="sessionSelect" aria-label="Session" title="Adopt an existing session (e.g. from the TUI) and continue in it"><option value="">loading sessions…</option></select></label>
     <label><select id="voice" aria-label="Voice" title="Voice"><option>loading voices…</option></select>
     </label>
     <label><select id="modelSelect" aria-label="Model" title="Model"><option value="">loading models…</option></select>
@@ -143,6 +144,52 @@ $('hintBtn').onclick = () => {
   else el.hidden = true;
 };
 setThemeLabel();
+
+// Session picker: adopt an existing session (e.g. from the TUI) and
+// continue in it. The server saves the id to session.txt and clears the
+// model override, so the adopted session keeps its own model.
+let currentSessionId = '';
+async function loadSessions(){
+  try {
+    const r = await fetch('/api/sessions');
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'unknown');
+    currentSessionId = d.session || '';
+    const sel = $('sessionSelect'); sel.innerHTML = '';
+    for (const s of d.sessions){
+      const o = document.createElement('option');
+      o.value = s.id;
+      const when = s.updated ? new Date(s.updated).toLocaleString('en-GB', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+      const label = (s.current ? '● ' : '') + (s.title || s.id) + (when ? ' · ' + when : '');
+      o.textContent = label.length > 42 ? label.slice(0, 41).replace(/\s+$/, '') + '…' : label;
+      o.title = (s.title || s.id) + (s.model ? ' · ' + s.model : '') + ' · ' + s.id;
+      sel.appendChild(o);
+    }
+    sel.value = currentSessionId;
+  } catch(e){ $('status').textContent = '⚠️ Loading the session list failed: ' + e; }
+}
+$('sessionSelect').onchange = async () => {
+  const id = $('sessionSelect').value;
+  if (!id || id === currentSessionId) return;
+  $('status').textContent = 'Adopting session…';
+  try {
+    const r = await fetch('/api/session', {method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({session: id})});
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    currentSessionId = d.session;
+    $('sessionHint').textContent = 'Session: ' + d.session;
+    await loadModels();
+    await loadHistory();
+    $('status').textContent = '✅ Session adopted' + (d.title ? ': ' + d.title : '') +
+      '. We continue here; the model stays the session’s own (pick another in the model picker if you want).';
+  } catch(e){
+    $('status').textContent = '⚠️ Adopting the session failed: ' + e;
+    $('sessionSelect').value = currentSessionId;
+  }
+};
+loadSessions();
 
 function fillVoices(){
   const voices = speechSynthesis.getVoices();
@@ -434,6 +481,7 @@ async function send(text){
       if (res.ok){
         lastAnswer = res.reply;
         await loadHistory();      // refreshes the history and the context meter
+        if (text.startsWith('/new')) loadSessions();   // show the new session in the picker
         $('status').textContent = '✅ Answer ready. Keep speaking with “Speak”, or click a paragraph to hear it on its own.';
         ok = true;
         if ($('readAloud').checked) speak(res.reply);   // do not block: busy must free right away

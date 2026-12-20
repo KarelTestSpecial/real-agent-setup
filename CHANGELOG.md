@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 ### Added
+- **TalkMate — session picker.** The “Continue with” dropdown adopts an existing OpenCode session (for example the one open in the TUI) and continues the conversation in TalkMate: the full history loads, the adopted session keeps its own model (any saved TalkMate model choice is cleared on adoption), and switching is refused while a turn is running. Hand over sequentially — finish the current turn in the TUI first, never type in both at once.
 - **Phone conversation mode — per-conversation account choice.** The user can now pick which Gmail account the conversation runs on at start (written to `$STATE_DIR/account.txt`), falling back to the configured `ACCOUNT` default. Question ids are namespaced per account (`<account>:<mail-id>`) so switching accounts never collides with `seen.json`. Each question carries its own `to` (the account's own address) and `draft_folder` (derived from himalaya's `\Drafts` attribute instead of a language-specific guess).
 
 ## [1.13.0] - 2026-12-19

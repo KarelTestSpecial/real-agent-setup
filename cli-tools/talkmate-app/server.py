@@ -659,6 +659,30 @@ class Handler(BaseHTTPRequestHandler):
                         "events": STATE["events"][-6:], "session": SESSION,
                         "result": STATE.get("result"),
                         "error": STATE.get("error")})
+        elif self.path == "/api/sessions":
+            try:
+                out = api_call("GET", "/api/session", timeout=30)
+                items = out.get("data") or []
+                sessions = []
+                for s in items:
+                    if not isinstance(s, dict) or s.get("parentID"):
+                        continue
+                    mdl = s.get("model") or {}
+                    model_id = mdl.get("id") or ""
+                    if mdl.get("providerID") and model_id:
+                        model_id = f"{mdl['providerID']}/{model_id}"
+                    sessions.append({
+                        "id": s.get("id") or "",
+                        "title": (s.get("title") or "Untitled").strip(),
+                        "updated": ((s.get("time") or {}).get("updated") or 0),
+                        "model": model_id or None,
+                        "current": (s.get("id") == SESSION),
+                    })
+                sessions.sort(key=lambda x: x["updated"], reverse=True)
+                self._json({"ok": True, "sessions": sessions[:30],
+                            "session": SESSION})
+            except Exception as e:
+                self._json({"ok": False, "error": str(e), "sessions": []}, 502)
         elif self.path == "/api/models":
             try:
                 groups = list_models()
@@ -709,6 +733,44 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json({"ok": False, "error": str(e)}, 502)
             return self._json({"ok": True, "model": chosen or None})
+        if self.path == "/api/session":
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                data = json.loads(self.rfile.read(n) or b"{}")
+            except Exception:
+                return self._json({"error": "no valid JSON"}, 400)
+            sid = (data.get("session") or data.get("id") or "").strip()
+            if not sid or not re.fullmatch(r"ses[0-9A-Za-z_-]+", sid):
+                return self._json(
+                    {"ok": False, "error": "no valid session id"}, 400)
+            with STATE_LOCK:
+                if STATE["busy"]:
+                    return self._json(
+                        {"ok": False,
+                         "error": "The agent is still busy with a previous turn"}, 409)
+            try:
+                out = api_call("GET", f"/api/session/{sid}", timeout=30)
+            except Exception:
+                return self._json(
+                    {"ok": False, "error": "session not found"}, 404)
+            sess = out.get("data") if isinstance(out.get("data"), dict) else out
+            mdl = (sess.get("model") or {}) if isinstance(sess, dict) else {}
+            model_id = mdl.get("id") or ""
+            if mdl.get("providerID") and model_id:
+                model_id = f"{mdl['providerID']}/{model_id}"
+            was_override = bool(MODEL)
+            set_session(sid)
+            # Keep the adopted session's model: clear the TalkMate model
+            # override so _switch_model forces nothing unless picked here.
+            if was_override:
+                set_model("")
+            with STATE_LOCK:
+                STATE["result"] = None
+                STATE["error"] = None
+            return self._json({"ok": True, "session": sid,
+                                "title": (sess.get("title") if isinstance(sess, dict) else None),
+                                "model": model_id or None,
+                                "modelReset": was_override})
         if self.path != "/api/chat":
             return self._json({"error": "not found"}, 404)
         n = int(self.headers.get("Content-Length") or 0)

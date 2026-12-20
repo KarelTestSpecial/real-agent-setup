@@ -25,9 +25,26 @@ pools.)
 4. Answers are read aloud in chunks of at most 180 characters. Click any
    paragraph in the history to hear only that paragraph again.
 
-The conversation lives in its own OpenCode session, separate from any TUI
-session. One run at a time (a session lock on the server), so turns never
-interleave.
+The conversation lives in its own OpenCode session by default, separate
+from any TUI session. One run at a time (a session lock on the server), so
+turns never interleave.
+
+### Continue a TUI session here
+
+Use the **Continue with** dropdown at the top to adopt an existing session
+— for example the conversation you have open in the TUI — and carry on in
+TalkMate:
+
+1. Let the current turn in the TUI finish first. Hand over sequentially:
+   never type in the TUI and TalkMate in the same session at the same time.
+2. Pick the session in the dropdown (newest first). Its full history loads
+   into the page and you simply keep talking.
+3. The model stays the adopted session's own model; pick another one in
+   the model picker only if you want to switch. Adopting clears any saved
+   TalkMate model choice for the same reason.
+4. The session stays available in the TUI afterwards — going back is just
+   reopening it there. Note that TalkMate turns carry the speakable-output
+   style prefix in their stored text, also when you read them back in the TUI.
 
 ## Commands (typed, server-side)
 
