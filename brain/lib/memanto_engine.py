@@ -86,31 +86,44 @@ class MemantoMemory:
         self.cache: Dict[str, List[float]] = {}
         self._load_cache()
 
-        # Initialize genai client (detecting studio API keys vs Vertex environment)
+        # Lazy genai client initialization (only created on first LLM/embedding call
+        # so offline ops like `remember --category Event` stay fast and quiet).
         self.api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         self.use_vertex = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "False").lower() == "true"
-        
+        self.model_name = os.getenv("MEMANTO_MODEL", "gemini-3.5-flash")
+        self.embedding_model = "gemini-embedding-2"
+        self._client = None
+        self._client_initialized = False
+
+    @property
+    def client(self):
+        if self._client_initialized:
+            return self._client
+        self._client_initialized = True
         try:
             if self.api_key:
-                self.client = genai.Client(api_key=self.api_key)
-                self.model_name = os.getenv("MEMANTO_MODEL", "gemini-3.5-flash")
-                self.embedding_model = "gemini-embedding-2"
-                print(f"[Memanto] Initialized Gemini AI Studio Client (Key present)")
+                self._client = genai.Client(api_key=self.api_key)
+                print("[Memanto] Initialized Gemini AI Studio Client (Key present)")
             else:
-                vertex_project = os.getenv("VERTEX_PROJECT_ID", "your-vertex-project-id")
-                if vertex_project == "your-vertex-project-id":
-                    print("[Memanto] WARNING: no GEMINI_API_KEY and no VERTEX_PROJECT_ID set — LLM calls (conflict check) will fail with 403. Provide the key via ~/.gemini/.env.")
-                self.client = genai.Client(
-                    vertexai=True,
-                    project=vertex_project,
-                    location=os.getenv("VERTEX_LOCATION", "us-central1")
-                )
-                self.model_name = os.getenv("MEMANTO_MODEL", "gemini-3.5-flash")
-                self.embedding_model = "gemini-embedding-2"
-                print(f"[Memanto] Initialized Gemini Vertex AI Client (Keyless/ADC) on project: {vertex_project}")
+                vertex_project = os.getenv("VERTEX_PROJECT_ID", "")
+                if vertex_project and vertex_project != "your-vertex-project-id":
+                    self._client = genai.Client(
+                        vertexai=True,
+                        project=vertex_project,
+                        location=os.getenv("VERTEX_LOCATION", "us-central1")
+                    )
+                    print(f"[Memanto] Initialized Gemini Vertex AI Client (Keyless/ADC) on project: {vertex_project}")
+                else:
+                    print(
+                        "[Memanto] WARNING: no GEMINI_API_KEY and no VERTEX_PROJECT_ID set — "
+                        "LLM/embedding calls skipped (conflict check disabled, recall uses keyword fallback). "
+                        "Provide the key via ~/.gemini/.env (if running in a sandbox, ~/.config/ may be hidden)."
+                    )
+                    self._client = None
         except Exception as e:
-            self.client = None
+            self._client = None
             print(f"[Memanto] Initialization failed or delayed: {e}")
+        return self._client
 
     def _hash_text(self, text: str) -> str:
         """Computes deterministic SHA256 hash of normalized text for embedding cache key."""
@@ -458,7 +471,7 @@ class MemantoMemory:
         # Empty query = "give recent items": embedding is then pointless (and a 400 from the API),
         # so go straight to the keyword/recency fallback.
         scores = []
-        if self.client and query and query.strip():
+        if query and query.strip() and self.client:
             try:
                 candidate_texts = [c["text"] for c in candidates]
                 candidate_hashes = [self._hash_text(t) for t in candidate_texts]

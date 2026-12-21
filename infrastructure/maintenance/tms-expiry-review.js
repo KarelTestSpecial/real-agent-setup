@@ -6,9 +6,9 @@
  * (extend / remove -> done.md / park -> backlog.md), the agent applies it.
  *
  * Date format in a TMS line:
- *   `(DD/MM)`              = created / last reviewed (freshness vs tier window)
- *   `deadline DD/MM[/YYYY]` = hard external date
- * Without `deadline` -> tier window only (Ephemeral 7d · Sprint 21d · Strategic 90d).
+ *   `rev:YYYY-MM-DD` (or legacy `(DD/MM)`)              = created / last reviewed (freshness vs tier window)
+ *   `due:YYYY-MM-DD` (or legacy `deadline DD/MM[/YYYY]`) = hard external date
+ * Without `due:` / `deadline` -> tier window only (Ephemeral 7d · Sprint 21d · Strategic 90d).
  *
  * Missing year (8/12/2026):
  *   A deadline without `/YYYY` that lands >180 days in the past AND while today
@@ -57,10 +57,23 @@ function tierOf(line) {
   return null;
 }
 
+function parseIso(str) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], da = +m[3];
+  const d = new Date(y, mo - 1, da);
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return null;
+  return d;
+}
+
 function parseLogged(line) {
+  const iso = line.match(/\brev:(\d{4}-\d{2}-\d{2})\b/);
+  if (iso) return parseIso(iso[1]);
   const m = [...line.matchAll(/\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g)];
   if (!m.length) return null;
-  const g = m[0];
+  const linkIdx = line.indexOf('](');
+  const beforeLink = linkIdx === -1 ? m : m.filter(x => x.index < linkIdx);
+  const g = beforeLink.length ? beforeLink[beforeLink.length - 1] : m[m.length - 1];
   const { date: d } = resolveDate(+g[1], +g[2], g[3] ? +g[3] : null, { deadline: false });
   return d === null || isNaN(d) ? null : d;
 }
@@ -86,6 +99,12 @@ function resolveDate(day, month, year, { deadline }) {
 
 function parseDeadlines(line) {
   const out = [];
+  const isoRe = /\bdue:(\d{4}-\d{2}-\d{2})\b/g;
+  let im;
+  while ((im = isoRe.exec(line))) {
+    const date = parseIso(im[1]);
+    if (date) out.push({ date, yearShifted: false, hasYear: true });
+  }
   const re = /\bdeadline\s*[:\s]*(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/gi;
   let m;
   while ((m = re.exec(line))) {
@@ -168,7 +187,7 @@ if (asJson) {
   }
   const noYear = flagged.filter(r => r.deadlines.some(x => !x.hasYear)).length;
   if (noYear) {
-    console.log(`⚠️  ${noYear} deadline(s) without a year — write \`deadline DD/MM/YYYY\`: without a year the script has to guess.`);
+    console.log(`⚠️  ${noYear} deadline(s) without a year — write \`due:YYYY-MM-DD\`: without a year the script has to guess.`);
   }
   console.log('\n→ Put each item to the user one by one; the user decides. Apply afterwards (never auto).');
 }

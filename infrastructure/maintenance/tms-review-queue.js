@@ -56,11 +56,20 @@ function tierOf(line) {
   return null;
 }
 
+function parseIso(str) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], da = +m[3];
+  const d = new Date(y, mo - 1, da);
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return null;
+  return d;
+}
+
 function parseLogged(line) {
-  // Prefer the TRAILING (DD/MM) that sits before the markdown link (the canonical
-  // "created/consulted" position); fall back to the FIRST parenthesized date only
-  // when there is no date before the link. Fixes the silent-pass bug where a note
-  // date (e.g. "(25/11)") was read as the creation date.
+  // Prefer explicit `rev:YYYY-MM-DD` (unambiguous ISO metadata tag).
+  const iso = line.match(/\brev:(\d{4}-\d{2}-\d{2})\b/);
+  if (iso) return parseIso(iso[1]);
+  // Legacy fallback: TRAILING (DD/MM) that sits before the markdown link.
   const re = /\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g;
   const matches = [...line.matchAll(re)];
   if (!matches.length) return null;
@@ -71,15 +80,28 @@ function parseLogged(line) {
   return isNaN(d) ? null : d;
 }
 
-// A malformed date = the trailing (DD/MM) cannot be trusted:
-//   (a) a BARE date as the LAST token of the bold **title** (not inside parentheses)
-//       — the creation date was written in the title instead of trailing position.
-//       (Event/context dates in titles — "za 05/12/2026", "op 3/12", "(wacht sinds
-//       25/06)", "±15/01/2027" — are NOT flagged: they are not the last bare token.)
-//   (b) more than one parenthesized (DD/MM) BEFORE the link → ambiguous creation date.
-// Such a line must be flagged (never silently OK), whatever its computed age.
+// A malformed date = the revision/due metadata cannot be trusted:
+//   - For explicit `rev:`/`due:` lines: flag >1 `rev:`, >1 `due:`, or invalid ISO date.
+//     Parenthesized dates in body text are no longer ambiguous once `rev:` is present.
+//   - For legacy lines (no `rev:`):
+//     (a) a BARE date as the LAST token of the bold **title** (not inside parentheses)
+//     (b) more than one parenthesized (DD/MM) BEFORE the link
 function malformedDateReason(line) {
   const reasons = [];
+  const revMatches = [...line.matchAll(/\brev:(\S+)/g)];
+  const dueMatches = [...line.matchAll(/\bdue:(\S+)/g)];
+  if (revMatches.length > 1) reasons.push(`${revMatches.length} rev: tags — use exactly one rev:YYYY-MM-DD per line`);
+  if (dueMatches.length > 1) reasons.push(`${dueMatches.length} due: tags — use exactly one due:YYYY-MM-DD per line`);
+  for (const m of revMatches) {
+    if (!parseIso(m[1])) reasons.push(`invalid rev date: rev:${m[1]} (use YYYY-MM-DD)`);
+  }
+  for (const m of dueMatches) {
+    if (!parseIso(m[1])) reasons.push(`invalid due date: due:${m[1]} (use YYYY-MM-DD)`);
+  }
+  if (revMatches.length > 0) {
+    return reasons.length ? reasons : null;
+  }
+
   const tm = line.match(/\*\*(.+?)\*\*/);
   if (tm) {
     const title = tm[1];
@@ -91,12 +113,10 @@ function malformedDateReason(line) {
       const before = title.slice(0, last.index);
       const inParens = before.lastIndexOf('(') > before.lastIndexOf(')');
       if (!inParens && /^[\s:–—-]*$/.test(after)) {
-        // A title date that lies AFTER the trailing creation date is a future
-        // event/deadline (legitimate context), not a misplaced creation date.
         const trailing = parseLogged(line);
         const titleDate = new Date(last[3] ? +last[3] : NOW_YEAR, +last[2]-1, +last[1]);
         if (!trailing || titleDate <= trailing) {
-          reasons.push('bare date as last title token — belongs in trailing (DD/MM)');
+          reasons.push('bare date as last title token — belongs in rev:YYYY-MM-DD');
         }
       }
     }
@@ -105,13 +125,19 @@ function malformedDateReason(line) {
   const head = linkIdx === -1 ? line : line.slice(0, linkIdx);
   const parenDates = [...head.matchAll(/\(\d{1,2}\/\d{1,2}(?:\/\d{4})?\)/g)];
   if (parenDates.length > 1) {
-    reasons.push(`${parenDates.length} parenthesized datums vóór de link — precies één (DD/MM) in trailing positie`);
+    reasons.push(`${parenDates.length} parenthesized dates before the link — use rev:YYYY-MM-DD`);
   }
   return reasons.length ? reasons : null;
 }
 
 function parseDeadlines(line) {
   const out = [];
+  const isoRe = /\bdue:(\d{4}-\d{2}-\d{2})\b/g;
+  let im;
+  while ((im = isoRe.exec(line))) {
+    const d = parseIso(im[1]);
+    if (d) out.push(d);
+  }
   const re = /\bdeadline\s*[:\s]*(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/gi;
   let m;
   while ((m = re.exec(line))) {
@@ -178,11 +204,12 @@ function scanFile(file) {
       badge = '🔴 OVERDUE-HARD';
       reasons.push(`deadline ${pastDl.getDate()}/${pastDl.getMonth()+1} passed (${ageDays(pastDl)}d ago)`);
     } else {
-      const soon = deadlines.filter(d => { const a = ageDays(d); return a >= 0 && a <= 14; }).sort((a,b)=>a-b)[0];
+      const daysUntil = d => -ageDays(d);
+      const soon = deadlines.filter(d => { const u = daysUntil(d); return u >= 0 && u <= 14; }).sort((a,b)=>a-b)[0];
       const win = WINDOW[tier];
       if (soon && badge === '🟢 OK') {
         badge = '🟡 NEAR';
-        reasons.push(`deadline ${soon.getDate()}/${soon.getMonth()+1} in ${ageDays(soon)}d`);
+        reasons.push(`deadline ${soon.getDate()}/${soon.getMonth()+1} in ${daysUntil(soon)}d`);
       }
       if (logged && win !== Infinity && age > win && badge === '🟢 OK') {
         badge = '🟠 OVERDUE-TIER';

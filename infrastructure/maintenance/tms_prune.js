@@ -40,7 +40,16 @@ function findHeaderEnd(lines) {
 }
 
 function parseTaskDate(line, nowYear) {
-    // Match trailing or inline date markers such as (23/10), (23/10/2026), (25 October 2026)
+    // Prefer explicit `rev:YYYY-MM-DD` metadata tag.
+    const isoRev = line.match(/\brev:(\d{4})-(\d{2})-(\d{2})\b/);
+    if (isoRev) {
+        const y = parseInt(isoRev[1], 10);
+        const mo = parseInt(isoRev[2], 10) - 1;
+        const da = parseInt(isoRev[3], 10);
+        const d = new Date(y, mo, da);
+        if (d.getFullYear() === y && d.getMonth() === mo && d.getDate() === da) return d;
+    }
+    // Legacy fallback: trailing or inline date markers such as (23/10), (23/10/2026), (25 October 2026)
     const slashMatches = [...line.matchAll(/\((\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\)/g)];
     if (slashMatches.length > 0) {
         const m = slashMatches[slashMatches.length - 1];

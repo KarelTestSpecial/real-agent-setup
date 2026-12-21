@@ -777,12 +777,12 @@ def check_context_budget(files=None, norm=None):
 
 
 # Unit = CHARACTERS (len() on a UTF-8 decoded str), not bytes. Keep active TMS
-# lines concise (<=300 chars: single next action + link; chronological history
+# lines concise (<=360 chars: single next action + link; chronological history
 # belongs in the owner dossier). SINGLE source of the limit:
 # ~/.config/maccha/tms_line_limit.json — read by ~/bin/maccha/session-startup
 # and by the OpenCode plugin ~/.config/opencode/plugins/tms-line-limit.ts.
 TMS_LINE_LIMIT_FILE = os.path.expanduser("~/.config/maccha/tms_line_limit.json")
-TMS_LINE_LIMIT_DEFAULT = 300
+TMS_LINE_LIMIT_DEFAULT = 360
 
 
 def load_max_tms_line_chars():
@@ -790,12 +790,14 @@ def load_max_tms_line_chars():
     try:
         with open(TMS_LINE_LIMIT_FILE, encoding="utf-8") as handle:
             value = int(json.load(handle).get("max_line_chars"))
-        return value if value > 0 else TMS_LINE_LIMIT_DEFAULT
+        if value > 0:
+            return value, True
+        return TMS_LINE_LIMIT_DEFAULT, False
     except Exception:
-        return TMS_LINE_LIMIT_DEFAULT
+        return TMS_LINE_LIMIT_DEFAULT, False
 
 
-MAX_TMS_LINE_CHARS = load_max_tms_line_chars()
+MAX_TMS_LINE_CHARS, TMS_LINE_LIMIT_LOADED = load_max_tms_line_chars()
 MAX_TODO_LINES_WARN = 100
 
 
@@ -805,6 +807,10 @@ def check_tms_hygiene():
     todo.md grows past MAX_TODO_LINES_WARN lines.
     The limit is in characters (UTF-8 aware); session-startup measures the same unit."""
     print(f"📏 Checking TMS line lengths (max {MAX_TMS_LINE_CHARS} chars per line)...")
+    if not TMS_LINE_LIMIT_LOADED:
+        print(
+            f"ℹ️ {TMS_LINE_LIMIT_FILE} not found/unreadable — using default {TMS_LINE_LIMIT_DEFAULT} chars/line."
+        )
     violations = []
     for name in ("todo.md", "in-progress.md", "backlog.md"):
         path = os.path.join(TMS_DIR, name)
@@ -956,6 +962,20 @@ def main():
         print("\n🟢 TMS is CLEAN AND UPTODATE. All activities registered.")
         exit(0)
     else:
+        hidden_dirs = []
+        maccha_dir = os.path.join(HOME, ".config", "maccha")
+        opencode_dir = os.path.join(HOME, ".config", "opencode")
+        if not TMS_LINE_LIMIT_LOADED and not os.path.isdir(maccha_dir):
+            hidden_dirs.append(maccha_dir)
+        if not guardrails_ok and not os.path.isdir(opencode_dir):
+            hidden_dirs.append(opencode_dir)
+        if hidden_dirs:
+            missing = ", ".join(hidden_dirs)
+            print(
+                f"\nℹ️ Config directory not visible ({missing}) — if running inside a restricted "
+                "agent sandbox, re-run on the host / outside the sandbox before treating "
+                "line-limit, stopword, or plugin failures above as real."
+            )
         print("\n🔴 TMS DISCREPANCY DETECTED. Please update your logs before finishing.")
         exit(1)
 

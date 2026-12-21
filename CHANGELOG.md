@@ -3,6 +3,11 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+### Added
+- **TMS maintenance — `tms-sort.js` and ISO `due:`/`rev:` tags.** Added `infrastructure/maintenance/tms-sort.js` (deterministic sort, legacy migration, and `--agenda` overview) and updated `tms-expiry-review.js`, `tms-review-queue.js`, and `tms_prune.js` to support explicit `due:YYYY-MM-DD` / `rev:YYYY-MM-DD` metadata tags in English.
+### Changed
+- **Memanto — lazy Gemini client initialization.** `memanto_engine.py` now initializes the Gemini/Vertex client only when an LLM or embedding call is actually needed, instead of on import/startup. Offline commands (such as `remember --category Event` or empty-query `recall`) stay fast and quiet with zero warning; missing credentials no longer construct a dummy Vertex client that fails with 403, and warn once with a sandbox hint when an online operation needs a key.
+- **TMS integrity hook — explicit config fallback and sandbox hint.** `tms_integrity_hook.py` now aligns its fallback line limit to `360` chars (matching `session-startup` and `system-brain/AGENTS.md`), reports when `~/.config/maccha/tms_line_limit.json` is unreadable and that fallback is active, and notes when `~/.config/maccha` or `~/.config/opencode` is not visible on disk (common inside restricted agent sandboxes) while keeping all checks fail-visible.
 
 ## [1.15.0] - 2026-12-20
 ### Added
