@@ -22,14 +22,20 @@ The Task Management System (TMS) is four plain markdown files in `~/BRAIN/tms/`:
 4. **Fixed line form (≤ 360 chars per line):**
 
    ```
-   - [ ] [Tier] 🔥 **Title**: next action … (date) [link]
+   - [ ] [Tier] 🔥 **Title**: next action … [due:YYYY-MM-DD] rev:YYYY-MM-DD [link]
    ```
 
-   Keep only the next action and a link to the owner dossier (`INFO/` or
-   `PLAN/`); chronological history belongs in the dossier, never in the task
-   line. The tier label (`[Ephemeral]` ≤7d / `[Sprint]` ≤21d / `[Strategic]`
-   quarter / `[Eternal]`) always sits directly after the checkbox; 🔥 is
-   optional.
+   `due:YYYY-MM-DD` marks a hard external deadline; `rev:YYYY-MM-DD` marks when
+   the task was created or last reviewed. Legacy `(DD/MM[/YYYY])` and
+   `deadline DD/MM[/YYYY]` remain supported by all maintenance scripts. Keep
+   only the next action and a link to the owner dossier (`INFO/` or `PLAN/`);
+   chronological history belongs in the dossier, never in the task line. The
+   tier label (`[Ephemeral]` ≤7d / `[Sprint]` ≤21d / `[Strategic]` quarter /
+   `[Eternal]`) always sits directly after the checkbox; 🔥 is optional.
+   `infrastructure/maintenance/tms-sort.js` can deterministically sort `todo.md`
+   (grouping hard deadlines into a flat `## ⏰ Deadlines` section when present,
+   dry-run by default; `--migrate` converts legacy dates; `--agenda` prints a
+   chronological overview).
 
 ## What startup checks
 
@@ -51,8 +57,8 @@ plus a Memanto working-memory prune, followed by the manual steps below.
 1. **Active TMS hygiene & expiry check (`auditActiveTms`)**: warns on leftover
    `- [x]` items, warns if `todo.md` exceeds 100 lines, and flags `[Ephemeral]`
    items older than **7 days** or `[Sprint]` items older than **21 days** based
-   on their `(dd/mm)` / `(dd Month yyyy)` date marker so stale items move to
-   `done.md` or `backlog.md`.
+   on their `rev:YYYY-MM-DD` tag (or legacy `(dd/mm)` / `(dd Month yyyy)` date
+   marker) so stale items move to `done.md` or `backlog.md`.
 2. **Archive rotation (`pruneDone`)**: when `done.md` grows past **100 lines**,
    it rotates the **oldest** lines into `~/BRAIN/archive/tms/<year>-Q<x>.md`.
 

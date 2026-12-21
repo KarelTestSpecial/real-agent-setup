@@ -180,20 +180,30 @@ function migrateLine(line) {
 }
 
 function isTaskLine(line) {
+  return /^- \[[ /]\]/.test(line);
+}
+
+function isAnyTaskLine(line) {
   return /^- \[[ /]\]/.test(line.trimStart());
 }
 
 function parseDocument(rawText) {
   const lines = rawText.replace(/\r\n/g, '\n').split('\n');
   const preamble = [];
-  let cronSection = null; // { heading, intro: [], tasks: [] }
-  const sections = [];    // [{ heading, isDeadlines, intro: [], tasks: [] }]
+  let cronSection = null; // { heading, intro: [], tasks: [{ line, children: [] }] }
+  const beforeThemeH1 = []; // verbatim `# ` blocks between CRON JOBS and first `## `
+  const afterThemeH1 = [];  // verbatim `# ` blocks after `## ` sections
+  const sections = [];    // [{ heading, isDeadlines, intro: [], tasks: [{ line, children: [] }] }]
   let current = null;
+  let currentH1 = null;
+  let lastTask = null;
 
   for (const line of lines) {
     if (/^#\s+CRON JOBS\b/i.test(line)) {
       cronSection = { heading: line, intro: [], tasks: [] };
       current = cronSection;
+      currentH1 = null;
+      lastTask = null;
       continue;
     }
     if (/^##\s+/.test(line)) {
@@ -205,6 +215,22 @@ function parseDocument(rawText) {
       };
       sections.push(sec);
       current = sec;
+      currentH1 = null;
+      lastTask = null;
+      continue;
+    }
+    // Preserve additional `# ` sections (e.g. `# 🎯 PRIORITIES`) verbatim
+    // instead of swallowing them into the preceding section's intro.
+    if (/^#\s+/.test(line) && (current || currentH1)) {
+      currentH1 = { heading: line, lines: [] };
+      if (sections.length === 0) beforeThemeH1.push(currentH1);
+      else afterThemeH1.push(currentH1);
+      current = null;
+      lastTask = null;
+      continue;
+    }
+    if (currentH1) {
+      currentH1.lines.push(line);
       continue;
     }
     if (!current) {
@@ -212,13 +238,21 @@ function parseDocument(rawText) {
       continue;
     }
     if (isTaskLine(line)) {
-      current.tasks.push(line);
+      const task = { line, children: [] };
+      current.tasks.push(task);
+      lastTask = task;
+    } else if (lastTask && /^\s+\S/.test(line)) {
+      // Keep indented subtasks / continuation lines attached to their parent task.
+      lastTask.children.push(line);
     } else if (line.trim() !== '') {
       current.intro.push(line);
+      lastTask = null;
+    } else {
+      lastTask = null;
     }
   }
 
-  return { preamble, cronSection, sections };
+  return { preamble, cronSection, beforeThemeH1, afterThemeH1, sections };
 }
 
 function trimTrailingBlanks(arr) {
@@ -227,29 +261,53 @@ function trimTrailingBlanks(arr) {
   return out;
 }
 
+function emitTask(out, task) {
+  out.push(task.line);
+  if (task.children.length) out.push(...task.children);
+}
+
+function countTasksInList(tasks) {
+  let n = 0;
+  for (const t of tasks) {
+    if (isAnyTaskLine(t.line)) n++;
+    for (const c of t.children) {
+      if (isAnyTaskLine(c)) n++;
+    }
+  }
+  return n;
+}
+
 function sortTodo(rawText, { migrate }) {
   const doc = parseDocument(rawText);
   const warnings = [];
   let inputTaskCount = 0;
 
-  // CRON JOBS: preserve order, optionally migrate
+  // CRON JOBS: preserve order, optionally migrate top-level lines
   if (doc.cronSection) {
-    inputTaskCount += doc.cronSection.tasks.length;
+    inputTaskCount += countTasksInList(doc.cronSection.tasks);
     if (migrate) {
-      doc.cronSection.tasks = doc.cronSection.tasks.map(migrateLine);
+      doc.cronSection.tasks = doc.cronSection.tasks.map(t => ({
+        line: migrateLine(t.line),
+        children: t.children,
+      }));
     }
   }
 
+  for (const h1 of [...doc.beforeThemeH1, ...doc.afterThemeH1]) {
+    inputTaskCount += h1.lines.filter(isAnyTaskLine).length;
+  }
+
   // Collect all tasks from Deadlines + theme sections
+  const hadDeadlinesSection = doc.sections.some(s => s.isDeadlines);
   const deadlineTasks = [];
   const strayInDeadlines = [];
   const themeSections = [];
   let seq = 0;
 
   for (const sec of doc.sections) {
-    inputTaskCount += sec.tasks.length;
-    const processed = sec.tasks.map(raw => {
-      const line = migrate ? migrateLine(raw) : raw;
+    inputTaskCount += countTasksInList(sec.tasks);
+    const processed = sec.tasks.map(task => {
+      const line = migrate ? migrateLine(task.line) : task.line;
       const due = extractDue(line);
       const rev = extractRev(line);
       const tier = tierOf(line);
@@ -260,7 +318,7 @@ function sortTodo(rawText, { migrate }) {
       if (tier && tier !== 'Eternal' && !rev.iso) {
         warnings.push(`Missing rev date on [${tier}] task: «${titleOf(line)}»`);
       }
-      return { line, due: due.iso, rev: rev.iso, idx };
+      return { line, children: task.children, due: due.iso, rev: rev.iso, idx };
     });
 
     if (sec.isDeadlines) {
@@ -306,17 +364,25 @@ function sortTodo(rawText, { migrate }) {
     if (doc.cronSection.intro.length) out.push(...doc.cronSection.intro);
     if (doc.cronSection.tasks.length) {
       out.push('');
-      out.push(...doc.cronSection.tasks);
+      for (const t of doc.cronSection.tasks) emitTask(out, t);
     }
   }
 
-  // Flat Deadlines section at the top
-  out.push('');
-  out.push(DEADLINES_HEADING);
-  const allDeadlines = [...deadlineTasks, ...strayInDeadlines];
-  if (allDeadlines.length) {
+  for (const h1 of doc.beforeThemeH1) {
     out.push('');
-    out.push(...allDeadlines.map(x => x.line));
+    out.push(h1.heading);
+    out.push(...trimTrailingBlanks(h1.lines));
+  }
+
+  // Flat Deadlines section at the top (only if present or non-empty)
+  const allDeadlines = [...deadlineTasks, ...strayInDeadlines];
+  if (hadDeadlinesSection || allDeadlines.length > 0) {
+    out.push('');
+    out.push(DEADLINES_HEADING);
+    if (allDeadlines.length) {
+      out.push('');
+      for (const t of allDeadlines) emitTask(out, t);
+    }
   }
 
   // Theme sections
@@ -326,13 +392,19 @@ function sortTodo(rawText, { migrate }) {
     if (sec.intro.length) out.push(...sec.intro);
     if (sec.tasks.length) {
       out.push('');
-      out.push(...sec.tasks.map(x => x.line));
+      for (const t of sec.tasks) emitTask(out, t);
     }
+  }
+
+  for (const h1 of doc.afterThemeH1) {
+    out.push('');
+    out.push(h1.heading);
+    out.push(...trimTrailingBlanks(h1.lines));
   }
 
   const outputText = out.join('\n') + '\n';
   const outputLines = out;
-  const outputTaskCount = outputLines.filter(isTaskLine).length;
+  const outputTaskCount = outputLines.filter(isAnyTaskLine).length;
 
   // Hard safety checks
   const errors = [];

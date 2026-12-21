@@ -43,7 +43,7 @@ old). Backlog items are only checked for wrong tier, dead deadline, duplicate an
 
 ## Step 3 — decision options (the user chooses per line)
 
-- **extend** — refresh the `(DD/MM)` date to today (still current, deadline holds).
+- **extend** — refresh the `rev:YYYY-MM-DD` tag (or legacy `(DD/MM)`) to today (still current, deadline holds).
 - **split** — too big/broad for one line -> split into concrete sub-actions.
 - **de-tier** — e.g. [Sprint] -> [Strategic] (less urgent) or [Ephemeral] -> [Sprint].
 - **park->backlog** — no action for >30d -> move to `backlog.md`.
@@ -58,7 +58,7 @@ keeping it — only the *symbol* is up for debate.
 
 ## Step 4 — apply (always only AFTER the choice)
 
-- Extend: `(DD/MM)` -> today's date.
+- Extend: `rev:YYYY-MM-DD` (or legacy `(DD/MM)`) -> today's date.
 - De-tier: `[Sprint]` -> `[Strategic]`, etc.
 - Park: move the line to `backlog.md` (same shape).
 - Close/delete: remove from `todo.md`/`backlog.md`; never leave a `[x]` behind.
@@ -82,4 +82,5 @@ chronology (that does NOT belong in the TMS line itself).
 
 - `tms-review-queue.js` — the queue itself (HITL, never auto).
 - `tms-expiry-review.js` — narrower per-item expiry check (runs in session-startup).
+- `tms-sort.js` — deterministic sort, legacy `due:`/`rev:` migration (dry-run by default), and `--agenda`.
 - `tms_integrity_hook.py` — validation (≤360 chars, tier, guardrails).
