@@ -3,6 +3,8 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+## [1.16.0] - 2026-12-21
 ### Added
 - **TMS maintenance — `tms-sort.js` and ISO `due:`/`rev:` tags.** Added `infrastructure/maintenance/tms-sort.js` (deterministic sort, legacy migration, and `--agenda` overview) and updated `tms-expiry-review.js`, `tms-review-queue.js`, and `tms_prune.js` to support explicit `due:YYYY-MM-DD` / `rev:YYYY-MM-DD` metadata tags in English.
 ### Fixed
