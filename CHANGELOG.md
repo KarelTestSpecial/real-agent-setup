@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
+
+## [1.17.0] - 2026-12-30
+### Added
+- **Plan Canvas (`cli-tools/plan-canvas.js` + `skills/plan-canvas/`)** — a single-file, zero-dependency loopback web editor for local Markdown plans and HTML artifacts. The user reviews a plan in the browser, clicks sections to attach numbered annotations, chats in the sidebar, and closes with **Approve plan** or **Request changes**; feedback reaches the agent as JSON via the `open → await → reply` loop. Loopback-only with Host/Origin checks, no external CDN, deliver-and-drain feedback queue, and state in `~/.config/maccha/plan-canvas/`.
 ### Fixed
 - **TMS integrity hook — skip OpenCode plugin guardrail check in non-OpenCode/sandboxed harnesses.** `check_context_injection_actief` in `tms_integrity_hook.py` now skips checks for plugins under `~/.config/opencode/` with an informational message when that directory is not visible on disk, preventing false `TMS DISCREPANCY DETECTED` failures in sandboxed or non-OpenCode harnesses while staying strict whenever `~/.config/opencode` exists.
 

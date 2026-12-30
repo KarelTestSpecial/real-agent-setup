@@ -165,6 +165,7 @@ MACCHA comes with a suite of pre-configured tools designed to extend your agent'
 - **AI Waterfall / Deep Research (`INFRA/run_deep_research.js`)**: A powerful asynchronous research script that agents can trigger to perform deep web scraping and analysis, dropping the results back into the workspace.
 - **TalkMate voice conversation (`cli-tools/talkmate` → `cli-tools/talkmate-app/`)**: a local page that turns spoken words into an agent conversation and reads the answers back aloud — Chrome's built-in speech recognition in, `speechSynthesis` out, no speech API and no key. Server-side `/help`, `/context`, `/new` and `/compact` commands keep long voice conversations inside the context limit, and the history and context meter read the live OpenCode session export. See `cli-tools/talkmate-app/README.md`.
 - **Talking tour-guide (`cli-tools/talking-tour-guide` → `cli-tools/talking-tour-guide-app/`)**: a voice-narrated browser tour — the page reads each stop aloud through the browser's own `speechSynthesis` voices while the real browser tab navigates along through a `browse` CLI session, no text-to-speech API and no key. The bundled tour walks through Hugging Face; define your own by editing `BASE` and `STEPS` in `server.py` (only listed paths can be navigated to). See `cli-tools/talking-tour-guide-app/README.md`.
+- **Plan Canvas (`cli-tools/plan-canvas.js` + `skills/plan-canvas/`)**: a single-file, zero-dependency loopback web editor for local Markdown plans and HTML artifacts. The user clicks a section to attach an annotation, chats with the agent, and closes the review with **Approve plan** or **Request changes**; feedback reaches the agent as JSON via `open` → `await` → `reply`. Loopback-only with Host/Origin checks, no external CDN, and state in `~/.config/maccha/plan-canvas/`.
 
 ### 🧭 7. Lesson Routing (`learned-lessons/`)
 
@@ -183,6 +184,7 @@ Not everything the harness knows is a mandate or a script — some of it is a *w
 - **`step-by-step`**: patient, one-step-at-a-time guidance. Exactly one step per message, always restarting at step 1, waiting for the user's "done" before moving on, and pausing in front of anything that changes something (send, submit, delete, pay) until the user says go. Made for the moment a user says "slow down", "walk me through it", or is doing something for the first time.
 - **`phone-conversation-mode`**: answer question mails as Gmail drafts while the user is in a face-to-face conversation. A shell heartbeat (0 tokens when idle) posts one prompt per real question, a model guard keeps the session on a free model, and nothing is ever sent. Generic scripts and a config template ship in `scripts/`; all personal values live in one config file.
 - **`talkmate-output`**: the speakable output style for voice conversations — short sentences, no Markdown, lists made oral, URLs and file paths never spelled out, because every reply is read aloud verbatim. Companion to the TalkMate page, whose server reads the marked rules block from this skill into every prompt.
+- **`plan-canvas`**: visual HITL review of a local Markdown plan or HTML artifact in the browser. The agent opens the plan with `plan-canvas`, the user clicks sections to annotate and chats in the sidebar, then closes with **Approve plan** or **Request changes**; feedback reaches the agent as JSON via the `open → await → reply` loop. Companion to `cli-tools/plan-canvas.js`.
 - **`skills/README.md`**: the curation policy. The skills are **hand-maintained here, deliberately static** — like the `system-brain/` templates, they change when the maintainer decides to, and are never auto-synced from a personal setup (where personal, Dutch-language variants live).
 
 Installing a skill is one copy into your harness's skills directory (`~/.agents/skills/`, `~/.claude/skills/`, …); `setup.sh` does it for you.
@@ -216,6 +218,7 @@ real-agent-setup/
 │   ├── step-by-step/              #   One step per message; the user keeps the reins
 │   ├── phone-conversation-mode/   #   Phone → mail → drafts; shell heartbeat, model guard
 │   ├── talkmate-output/           #   Speakable output style for voice conversations
+│   ├── plan-canvas/               #   Visual plan review in the browser (HITL)
 │   └── README.md                  #   Curation policy (hand-maintained, deliberately static)
 ├── setup.sh                       # Install script for new machines
 ├── uninstall.sh                   # Reverse of setup.sh (dry-run by default)
@@ -346,5 +349,5 @@ There is **no automated release workflow** — `.github/workflows/gates.yml` onl
 
 ---
 
-*MACCHA v1.16.0 | Multi-Agent Continuous Context Harness*  
+*MACCHA v1.17.0 | Multi-Agent Continuous Context Harness*  
 *"Continuity is the key to agentic performance."*

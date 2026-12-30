@@ -33,6 +33,7 @@ cli-tools/memanto
 cli-tools/memanto_cli.py
 cli-tools/pii-check.mjs
 cli-tools/pii-words.example.json
+cli-tools/plan-canvas.js
 cli-tools/port-registry
 # TalkMate app dir only: the launchers (cli-tools/talkmate and
 # cli-tools/talking-tour-guide) are hand-maintained in-repo and deliberately
