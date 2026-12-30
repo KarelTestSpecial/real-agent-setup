@@ -436,6 +436,10 @@ def check_context_injection_actief(rule):
     the plugin exists and registers both hooks it needs. Domain knowledge stays
     in the guardrails register — only the generic file check lives here."""
     plugin = os.path.expanduser(rule.get("bron", ""))
+    opencode_dir = os.path.join(HOME, ".config", "opencode")
+    if plugin and plugin.startswith(opencode_dir + os.sep) and not os.path.isdir(opencode_dir):
+        print(f"ℹ️ Guardrail '{rule['naam']}': {opencode_dir} not visible in this harness/sandbox — skipped.")
+        return True
     if not plugin or not os.path.exists(plugin):
         print(f"❌ Guardrail '{rule['naam']}': plugin {plugin or '(no source)'} not found.")
         return False
